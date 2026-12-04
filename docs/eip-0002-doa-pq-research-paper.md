@@ -1,11 +1,13 @@
 # Elektron Net - Dynamic Ownership Attestation (DOA-PQ)
 ## Post-quantum ownership and seed-only recovery within existing witness formats
 
-**Version:** 2.2, implementation specification (supersedes v2.1; SLH-DSA-SHA2-128s is the favored suite because the project's long-term direction is hash-based; other suites stay open alternatives; G1 decides)
-**Date:** 4 December 2026
-**Audience:** Core developers and AI research/engineering agents  
-**Source baseline:** Elektron Net commit `596278b`; v1.0 revised and subsequent review supplied by the project owner. Code facts are inherited from the supplied v1.5 source-reading review at this commit (no execution or independent recheck in v2.0; the supplied v1.9 reviewer also reports checking BIP341 precomputation source); AI-1 and AI-6 MUST reproduce them independently.  
-**Status:** Proposed design. No implementation, benchmark, simulation, security proof or deployment approval is claimed.
+- **Version:** 2.2 (supersedes v2.1). SLH-DSA-SHA2-128s is the favored suite; other suites stay open alternatives; G1 decides.
+- **Date:** 4 December 2026
+- **Audience:** Core developers and AI research/engineering agents
+- **Source baseline:** Elektron Net commit `596278b`; v1.0 revised and subsequent review supplied by the project owner. Code facts are inherited from the supplied v1.5 source-reading review at this commit (no execution or independent recheck in v2.0; the supplied v1.9 reviewer also reports checking BIP341 precomputation source); AI-1 and AI-6 MUST reproduce them independently.
+- **Status:** Proposed design. No implementation, benchmark, simulation, security proof or deployment approval is claimed.
+
+---
 
 > PQ first. Reuse existing formats. Preserve recovery after history disappears. Treat P = NP hardening as a measurable bonus, never as immunity.
 
