@@ -721,20 +721,16 @@ These are external comparative measurements, not independently reproduced here. 
 
 Use one compile-time or immutable network manifest binding suite name, library revision, exact public-key encoding, accepted signature length predicate, seed input length, context, KDF/recognition/commitment/digest domains and verifier. No algorithm ID, dispatch negotiation or additional bytes in the witness program. Existing ML reference labels stay unchanged on its isolated test arm. For new arms use unique ASCII suite identifiers in every domain as in §12, including the outer digest. SHAKE-128s and SHA2-128f use the same 48-byte SLH keygen seed layout as SHA2-128s; SHA2-192s uses 72 bytes split into three 24-byte values. Use standard pure signature APIs, exact raw lengths and official vectors. Existing 48/16 and 52/12 layouts remain unchanged. No extra backup or secret node data. The chosen network rule verifies only the selected suite; do not link research verifier dispatch into mainnet. For variable-length draft algorithms, test canonical decoding and all allowed lengths rather than assuming fixed signatures; no consensus integration until exact manifest and independent review.
 
-```mermaid
-flowchart TD
-    R["Seed / master xprv"] --> K["SEC + locator"]
-    K --> A["Isolated ML-DSA benchmark"]
-    K --> B["Isolated SLH-DSA benchmark"]
-    K --> C["Research: SHRINCS / Falcon / limited SLH"]
-    A --> G["G1: evidence and owner decision"]
-    B --> G
-    C -. eligible only after review .-> G
-    G --> V["One selected consensus verifier"]
-    V --> W["Iron Gate: full commitment AND signature"]
-    style G fill:#285b9e,color:#fff
-    style W fill:#168568,color:#fff
-```
+**From seed to consensus rule**
+
+| Step | What happens |
+|---|---|
+| 1. Root | Seed or master xprv |
+| 2. Derivation | SEC and locator derived from the root |
+| 3. Candidate arms | SLH-DSA-SHA2-128s (favored) and ML-DSA-44 (efficiency reference) are prototyped on isolated chains; SHRINCS, Falcon and limited-use SLH are research arms |
+| 4. Gate G1 | Evidence and explicit owner decision; research arms are eligible only after review |
+| 5. Consensus verifier | Exactly one verifier is active |
+| 6. Iron Gate | Spend is valid only if the full commitment matches AND the signature verifies |
 
 SHRINCS [R4] uses a compact stateful path and a larger stateless path with a non-standard SLH parameter set. Both authorize the same key; this is OR, not a dual lock. A seed restore does not restore signing state. Never reuse a one-time signing leaf for distinct messages, including fee bumps, aborted signing, parallel devices, backups and reorgs. For research, require stateless-only signing after unknown state; test whether older clones can still misuse the stateful branch. A stateless fallback cannot undo earlier leakage through reuse. The draft's signature budget and deterministic keygen must be pinned and reviewed. Do not claim the 548-byte path in recovery capacity or choose it on size alone. No mandatory persistent signing state may become an additional backup requirement. No production eligibility until independent security review and a safe state-management design compatible with the project's recovery invariant. Limited-use SLH [R6] has a draft 2^24 signing limit per key; single-use addresses do not prove that signing events are bounded after rollback or restore. Keep it research-only pending final specification and a defensible lifetime budget.
 
