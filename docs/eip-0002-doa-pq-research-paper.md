@@ -291,6 +291,31 @@ The prefix `be` is the mainnet Bech32 prefix named in the coin type changelog; `
 6. **Networks.** Testnet and regtest keep their own prefixes (`tb`, `bcrt`) and coin type 1'. All PQ derivation uses the genesis hash of the network as salt, so no key material is shared between networks.
 7. **Other wallets.** Wallet vendors, including wallets with their own seed scheme such as `elektron-net-electrum` and the mobile wallet with its own node, MUST implement the three-track recovery. AI-1 confirms each wallet's access to its master key.
 
+### 4.3 Terminology and wallet conformance
+
+One vocabulary for specification, wallets, explorers and documentation. No new address encoding is introduced; only the address type is new.
+
+| Term | Meaning |
+|---|---|
+| PQ address | An address of type T2: witness version 2, exactly 40-byte program (8-byte locator plus 32-byte commitment) |
+| `be1z...` | How a PQ address looks on the main network: prefix `be`, separator `1`, first data character `z` (witness version 2). `be1q` is v0, `be1p` is v1 |
+| Bech32m | The existing checksum encoding (BIP350) used for witness versions 1 and above, including PQ addresses. It is not renamed and has no PQ variant |
+| Bech32 | The existing checksum encoding for witness v0 only (classical, not post-quantum) |
+| Locator | The first 8 bytes of the PQ program (48-bit identifier plus 16-bit tag) |
+| Commitment | The last 32 bytes of the PQ program |
+
+Use "PQ address" or "witness v2 (PQ) address, Bech32m encoded". Do not use "Bech32m-pq", "Bech32pq" or similar names: they suggest a different encoding and would break libraries.
+
+**Wallet and service conformance (MUST unless stated).**
+1. Encode and decode PQ addresses with the unchanged Bech32m routine of the network. Reject a version-2 string that carries the Bech32 checksum.
+2. Treat a version-2 address as a PQ address only if its program is exactly 40 bytes. Do not pay to version-2 addresses of any other length: they are not PQ outputs and follow the existing rules for unknown witness versions.
+3. Do not send funds to a PQ address before activation is confirmed on the chain you are connected to. Before activation the output has no PQ authorization rule and is not protected.
+4. Do not invent prefixes, checksums, separators or string variants. Keep the case rules of Bech32 (all lower case or all upper case, never mixed).
+5. Derive keys, locators and commitments exactly as in Sections 3 and 12 and recover by the procedure of Section 3.6. Do not change labels or domains.
+6. Pass the published test vectors (valid and invalid addresses, derivation, commitment, recovery) before releasing PQ support. The prototype MUST publish them before wallet vendors are asked to implement.
+7. Display the address type to users ("PQ address") and warn that a PQ spend carries about 7.9 KB of witness data and costs more than a `be1q` payment (Section 5.2).
+8. SHOULD keep `be1q` as the default address type until the threat level of Section 5.2 is raised.
+
 ## 5. Wallet and exposure rules
 
 External wallet/tool, no Core wallet rewrite. Fresh keys per address where possible, fresh change, exposure-first selection (EXPOSED, UNKNOWN, CONCEALED), spend all eligible coins sharing exposed key when fees/privacy/limits permit. Disclosure includes PSBTs, rejected broadcasts, orphan blocks and off-chain leaks. After seed-only restore classify all recovered keys UNKNOWN unless positive evidence exists. No compulsory self-transfer, no archive dependence. `avoid_reuse` excludes spent-from addresses from coin selection (`wallet/spend.cpp:445`, source reading) and is not the desired policy; `avoidpartialspends` is only a grouping aid. Late receipts and offline wallets remain at risk. Migrate legacy outputs to activated PQ addresses before relevant breaks; legacy authorization is still required until confirmed. Release warnings are advisory, not unilateral fund freezes. No guarantee of rescue. Fresh addresses do not fix seed compromise.
