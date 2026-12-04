@@ -9,7 +9,7 @@ EIPs are design documents that provide information to the Elektron Net community
 See [EIP-1](eip-0001.md) for the full process.
 
 ### Quick start for authors
-1. Discuss the idea publicly (GitHub Discussions, Matrix, or X) before writing a formal draft.
+1. Discuss the idea publicly (the [Elektron Net Google Group](https://groups.google.com/g/elektronnet), GitHub Discussions, or X) before writing a formal draft.
 2. Copy `eip-template.md` and fill it out.
 3. Open a Pull Request.
 4. An EIP Editor assigns a number and merges when the formal criteria are met.

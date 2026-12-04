@@ -4,6 +4,7 @@
 EIP: XXXX
 Title: Title
 Author: Name <email>
+Discussions-To: https://groups.google.com/g/elektronnet
 Status: Draft
 Type: Specification | Informational | Process
 Created: YYYY-MM-DD
