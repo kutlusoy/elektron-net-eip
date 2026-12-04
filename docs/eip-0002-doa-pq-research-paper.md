@@ -43,13 +43,15 @@ Mandatory pruning is an existing network condition: 197,280 blocks, approximatel
 
 Use existing Bech32m encoding and a 40-byte witness program under an unused witness version (v2 is the working candidate, contingent on live inventory and activation safety): an 8-byte seed-recognizable locator followed by a full 32-byte commitment hash (R64-40-T, Section 3). Programs of up to 40 bytes are already supported by the existing script and address formats (`script/script.cpp:251`, `key_io.cpp:20`). This is a new spending rule, not a new address encoding. The output script is 42 bytes, 20 bytes longer than legacy P2WPKH and 8 bytes longer than the 34-byte v1.0 proposal; the 8 extra bytes are paid once per PQ output (Section 6.1). PQ witnesses necessarily increase traffic and retained block data. No claim of zero chain overhead relative to classical signatures is permitted. Existing Bech32 (witness v0) outputs remain unchanged and run in parallel (Sections 4.2 and 6.2).
 
-```mermaid
-flowchart LR
-    I["Identifier: 48 bits"] --- T["Recognition tag: 16 bits"] --- D["Commitment: 256 bits"]
-    style I fill:#285b9e,color:#fff
-    style T fill:#7054a3,color:#fff
-    style D fill:#168568,color:#fff
-```
+**Layout of the 40-byte witness program (R64-40-T)**
+
+| Field | Size | Role |
+|---|---|---|
+| Identifier | 48 bits (6 bytes) | random, derived from the seed |
+| Recognition tag | 16 bits (2 bytes) | HMAC-SHA256 filter for recovery |
+| Commitment | 256 bits (32 bytes) | tagged SHA-256 hash of the public key |
+
+Locator (first 8 bytes): identifier plus tag. Total: 8 + 32 = 40 bytes.
 
 ## 2. PQ baseline and SEC
 
