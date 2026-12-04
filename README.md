@@ -4,6 +4,14 @@ This repository contains the official Elektron Net Improvement Proposals.
 
 EIPs are design documents that provide information to the Elektron Net community or describe new features for the Elektron Net protocol, clients, or related processes. EIPs are the primary mechanism for proposing new features, collecting community input, and documenting design decisions.
 
+## Project links
+
+- Main repository: [`elektron-net`](https://github.com/kutlusoy/elektron-net) (reference implementation and ground truth for all protocol facts)
+- Website: https://elektron-net.org
+- Discussion: [Elektron Net Google Group](https://groups.google.com/g/elektronnet)
+- X: @elektronnet and @kutlusoy
+- Telegram: @elektronnet
+
 ## Process
 
 See [EIP-1](eip-0001.md) for the full process.
@@ -18,9 +26,9 @@ Having an EIP published here does **not** mean it has consensus or will be adopt
 
 ## EIP Editors
 - Ali Kutlusoy (@kutlusoy)
-- (weitere Editoren hier ergänzen)
 
 ## Status Overview
 | Number | Title | Author | Type | Status |
 |--------|-------|--------|------|--------|
 | 1 | EIP Process | Ali Kutlusoy | Process | Deployed |
+| 2 | Post-Quantum Signature Scheme for Elektron Net (DOA-PQ) | Ali Kutlusoy | Specification | Draft |

@@ -4,6 +4,8 @@
 - **Version:** 2.2 (supersedes v2.1). SLH-DSA-SHA2-128s is the favored suite; other suites stay open alternatives; G1 decides.
 - **Date:** 4 December 2026
 - **Audience:** Core developers and AI research/engineering agents
+- **Reference implementation:** [`elektron-net`](https://github.com/kutlusoy/elektron-net) (ground truth for the code facts cited here; EIP repository: [`elektron-net-eip`](https://github.com/kutlusoy/elektron-net-eip))
+- **Discussion:** [Elektron Net Google Group](https://groups.google.com/g/elektronnet)
 - **Source baseline:** Elektron Net commit `596278b`; v1.0 revised and subsequent review supplied by the project owner. Code facts are inherited from the supplied v1.5 source-reading review at this commit (no execution or independent recheck in v2.0; the supplied v1.9 reviewer also reports checking BIP341 precomputation source); AI-1 and AI-6 MUST reproduce them independently.
 - **Status:** Proposed design. No implementation, benchmark, simulation, security proof or deployment approval is claimed.
 
