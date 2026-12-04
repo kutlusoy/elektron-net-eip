@@ -24,8 +24,11 @@ Design decisions and alternatives considered.
 ## Backwards Compatibility
 Impact on existing nodes, wallets, pruning, seed recovery, etc.
 
-## Reference Implementation
-Link to code or description (if applicable).
+## Reference Implementation & Accompanying Documents
+Link to code, test vectors or a longer research paper if applicable.
+
+Example:
+→ [Research Paper](docs/eip-XXXX-research-paper.md)
 
 ## Copyright
 This document is licensed under CC0-1.0.
