@@ -299,12 +299,12 @@ One vocabulary for specification, wallets, explorers and documentation. No new a
 |---|---|
 | PQ address | An address of type T2: witness version 2, exactly 40-byte program (8-byte locator plus 32-byte commitment) |
 | `be1z...` | How a PQ address looks on the main network: prefix `be`, separator `1`, first data character `z` (witness version 2). `be1q` is v0, `be1p` is v1 |
-| Bech32m | The existing checksum encoding (BIP350) used for witness versions 1 and above, including PQ addresses. It is not renamed and has no PQ variant |
+| Bech32m | The existing checksum encoding (BIP350) used for witness versions 1 and above, including PQ addresses. PQ addresses use it unchanged |
 | Bech32 | The existing checksum encoding for witness v0 only (classical, not post-quantum) |
 | Locator | The first 8 bytes of the PQ program (48-bit identifier plus 16-bit tag) |
 | Commitment | The last 32 bytes of the PQ program |
 
-Use "PQ address" or "witness v2 (PQ) address, Bech32m encoded". Do not use "Bech32m-pq", "Bech32pq" or similar names: they suggest a different encoding and would break libraries.
+Use "PQ address" or "witness v2 (PQ) address, Bech32m encoded".
 
 **Wallet and service conformance (MUST unless stated).**
 1. Encode and decode PQ addresses with the unchanged Bech32m routine of the network. Reject a version-2 string that carries the Bech32 checksum.
