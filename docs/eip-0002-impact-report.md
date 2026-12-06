@@ -68,7 +68,7 @@ Consequence: before activation a user or a pool can send funds to a `be1z...` ad
 `src/policy/policy.cpp` (`AreInputsStandard`, around line 235) rejects inputs with an unknown witness program as `bad-txns-nonstandard-inputs`. Without patch P3 of the paper, PQ spends are neither relayed nor accepted into the mempool. `elektron-net-mempool` mirrors this in `backend/src/api/common.ts` (around line 259): an input whose previous output type is `unknown` is flagged nonstandard.
 
 **F3. The Core wallet has no PQ support and does not see PQ outputs.**
-`src/outputtype.h` knows only legacy, P2SH-segwit, Bech32 and Bech32m. PQ outputs are not "mine" for the Core wallet. They would not appear in `listunspent` or in the balance. The paper assigns PQ key handling, recovery and signing to an external wallet or tool (Sections 5 and 14), which is consistent. What is missing is the guard of F1 and the explicit decision who provides that tool (Section 6).
+`src/outputtype.h` knows only legacy, P2SH-segwit, Bech32 and Bech32m. PQ outputs are not "mine" for the Core wallet. They would not appear in `listunspent` or in the balance. The paper's consensus prototype assigns PQ key handling, recovery and signing to an external wallet or tool (Sections 5 and 14). The owner direction of December 2026 is to prepare the Core wallet as a PQ wallet as well, because there are no third-party wallet vendors yet and not every user will install the mobile wallet (paper Section 14.3, EIP-2 class W2). What is missing is the guard of F1 and the work of Section 5.1.1.
 
 **F4. The dust threshold assumes a cheap spend.**
 `src/policy/policy.cpp` (`GetDustThreshold`) computes the spend cost of any witness program as a P2WPKH spend (107 witness bytes with the segwit discount). A PQ spend carries about 7.9 KB of witness data. The threshold therefore understates the cost of spending small PQ outputs. Whether to change it is a policy question for the prototype (Section 6).
@@ -98,12 +98,26 @@ Consensus and policy (paper patches P0 to P3):
 
 Wallet and RPC (not in the paper's patch list, required by F1 and F3):
 - Guard: the send RPCs (`sendtoaddress`, `sendmany`, `send`, `walletcreatefundedpsbt`, `sendall`) MUST refuse destinations of witness version 2 with a 40-byte program until activation is confirmed, and MUST NOT treat version 2 programs of other lengths as PQ addresses.
-- Decision needed: PQ key handling stays in an external tool (the paper's choice) or moves into the wallet later (new output type, descriptor support, keypool, coin selection). The first option keeps the Core wallet unchanged apart from the guard.
+- Owner direction: the Core wallet becomes a PQ wallet in a track separate from the consensus patches (Section 5.1.1). The external tool stays permitted.
 - Recovery export: the paper prefers the existing `dumptxoutset` with a verified parser. Whether the optional `exportpqprograms` RPC is needed is open.
 - `getaddressinfo`, `validateaddress` and `decodescript` SHOULD report the PQ address type once defined, so that services can detect it.
 - Documentation: `doc-elektron/BITCOIN_CORE_DIFF.md` and the whitepaper need entries once code exists.
 
 Tests: legacy and PQ mixed inputs, boundary and reorg tests at the activation height, old and new node comparison, snapshot and pruning tests with checkpoint bodies absent.
+
+#### 5.1.1 Core wallet integration
+
+Follows paper Section 14.3 (stages CW-0 to CW-4). Code facts at `b41fabc`, to be reproduced:
+
+| Stage | Where in the code |
+|---|---|
+| CW-0 guard | send RPCs in `src/wallet/rpc/spend.cpp` (destination check at line 526 is `IsValidDestination` only); `WitnessUnknown` is a valid destination (`src/addresstype.cpp:162`) |
+| CW-1 PQ module | new code next to the wallet key handling in `src/wallet/`; the signer and key generation must share the pinned vendored source with the consensus verifier in `src/crypto/` |
+| CW-2 receive and recover | `src/outputtype.h` (new output type), `ParseOutputType`, `getnewaddress` in `src/wallet/rpc/addresses.cpp`, default type `m_default_address_type` in `src/wallet/wallet.h:773` stays Bech32, ownership detection in the wallet script-pubkey managers (`src/wallet/scriptpubkeyman.h`), recovery by extending `CWallet::ScanUTXOSet()` (`src/wallet/wallet.cpp:2021`, already used for the pruned-node recovery) |
+| CW-3 spend | input weight in `CalculateMaximumSignedInputSize` and `MaxInputWeight` (`src/wallet/spend.cpp:70-106`), coin selection (`src/wallet/coinselection.cpp`), signing path, fee estimation |
+| CW-4 surface | RPC results, `src/wallet/migrate.cpp` (wallet migration), `src/wallet/interfaces.cpp`, Qt GUI, `doc-elektron/BITCOIN_CORE_DIFF.md` |
+
+Findings that need a decision before CW-1: whether wallets created with account-level extended keys can provide the root (paper Section 14.3, open point 1), and how PSBT handles PQ inputs without breaking the mobile wallet's PSBT flows.
 
 ### 5.2 `elektron-net-mobile`
 
@@ -156,7 +170,7 @@ The fork's `address_to_script` (used to build payments) accepts witness versions
 
 ## 6. Open decisions for the owner
 
-1. **PQ tooling.** External tool (paper) or later wallet integration. If external: which repository, which language, and does the mobile app embed the same module?
+1. **PQ tooling.** The Core wallet integration is the owner direction (paper Section 14.3). Open: whether an external tool is built in addition, and whether the mobile app and the Core wallet share one module or implement the same test vectors separately.
 2. **Dust and relay policy** for PQ outputs (F4): keep the P2WPKH-based threshold, raise it for PQ programs, or add a PQ-specific rule.
 3. **Guard design.** Where the pre-activation refusal is configured: a hard-coded height, a chain parameter, or a node-reported flag that wallets and services can query. Services without a node (Electrum fork, mobile without a node) need a rule that does not depend on node state.
 4. **Recovery export.** Parser on `dumptxoutset` only, or the optional `exportpqprograms` RPC.
@@ -169,7 +183,7 @@ The fork's `address_to_script` (used to build payments) accepts witness versions
 
 | Package | Content | Depends on | Gate |
 |---|---|---|---|
-| WP-A | Pre-activation payment guards in the node wallet, mobile, pools and the Electrum fork | none | before any PQ address exists |
+| WP-A | Pre-activation payment guards in the node wallet (stage CW-0), mobile, pools and the Electrum fork | none | before any PQ address exists |
 | WP-B | Reproduce the code facts of this report, inventory of live witness programs | none | G0 |
 | WP-C | Test vectors (addresses valid and invalid, derivation, commitment, recovery), published before wallet vendors are asked to implement | paper P1 | G1 |
 | WP-D | Regtest prototype of the verifier, policy and activation (paper P1 to P3) | WP-B | G1 |
@@ -177,12 +191,13 @@ The fork's `address_to_script` (used to build payments) accepts witness versions
 | WP-F | Explorer changes (mempool frontend and backend), electrs regression test | WP-D | G2 |
 | WP-G | Mobile integration: signer, recovery, UI, release | WP-E | G2 |
 | WP-H | Pool payout rules after activation, documentation of all repositories | WP-D | G3 |
+| WP-I | Core wallet integration, stages CW-1 to CW-4 (paper Section 14.3) | WP-C, G1 | G2 |
 
 WP-A is the only package that does not depend on any research result and prevents a loss of funds today.
 
 ## 8. Conformance checklist per component
 
-Rules refer to Section 4.3 of the paper. The classes W1 (paying software), W2 (PQ wallet) and W3 (observing software) are defined in [`eip-0002.md`](../eip-0002.md): the Core wallet, the pools and the Electrum fork are W1, the mobile wallet is W1 now and W2 after its signer exists, and the explorer is W3.
+Rules refer to Section 4.3 of the paper. The classes W1 (paying software), W2 (PQ wallet) and W3 (observing software) are defined in [`eip-0002.md`](../eip-0002.md): the Core wallet and the mobile wallet are W1 now and W2 after their PQ signers exist, the pools and the Electrum fork are W1, and the explorer is W3.
 
 | Rule | Node wallet | Mobile | Pools | Explorer | Electrum fork |
 |---|---|---|---|---|---|

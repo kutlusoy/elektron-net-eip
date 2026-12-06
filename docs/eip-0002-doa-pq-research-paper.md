@@ -19,7 +19,7 @@
 - New address family `be1z...` (Bech32m, witness v2, 40-byte program: 8-byte locator plus 32-byte hash). Old addresses stay unchanged and coexist.
 - Post-quantum signature suite: SLH-DSA-SHA2-128s (FIPS 205, stateless, hash-based), favored by the owner on 4 December 2026 because the project's long-term direction is hash-based systems. ML-DSA-44 and the other candidates of §19 stay open alternatives; ML-DSA-44 is the efficiency reference. G1 makes the binding choice against measured budgets; no suite is approved for mainnet yet.
 - One original seed or its actual BIP32 master xprv restores the same PQ keys and live outputs; legacy tracks retain their own discovery limits.
-- Target node change: one native PQ verification branch, one flag, one activation height, digest/checker and precomputation plumbing, cache and policy/mempool integration, one active vendored verifier; exact patch scope subject to testing. No change to block headers, pruning, MuHash or the Core wallet.
+- Target node change: one native PQ verification branch, one flag, one activation height, digest/checker and precomputation plumbing, cache and policy/mempool integration, one active vendored verifier; exact patch scope subject to testing. No change to block headers, pruning or MuHash. The Core wallet is prepared as a PQ wallet in a separate track (Section 14.3), not by the consensus patches.
 - Cost: 8 extra bytes per output relative to a 32-byte PQ program. A spend carries about 7.9 KB of witness data (8,507 WU for a one-input/two-PQ-output payment, about 15 times a P2WPKH payment, 470 such payments per 4M WU block; arithmetic, not measured). §19.8 lists the consequences of the suite decision.
 - Strategy: everyday payments stay on `be1q` (cheap); the PQ rule is activated in parallel ahead of any threat; long-term holdings may use `be1z` already; wallets move to `be1z` when the owner raises the threat level (Section 5.2).
 - Status: research specification. Nothing is implemented, measured or audited.
@@ -162,7 +162,7 @@ These are analytical birthday/filter estimates, not benchmarks. The non-byte-ali
 
 ### 3.5.2 Root security boundary
 
-**Owner decision (v1.9): no MRI implementation.** Master Root Isolation is optional future wallet hardening, not a new protocol feature or a release gate. No changes to existing Core wallet storage, BIP32, descriptors, backups or password handling are required by DOA-PQ. The master xpub is not intended for publication; its confidentiality is a documented user responsibility. An attacker who obtains the master public point and chain code and can solve its discrete logarithm can reconstruct the master xprv and all PQ keys. This can occur through an old backup without a live system compromise. Do not claim that an absence of automatic publication proves historical secrecy. A hardened account xpub does not by itself expose the master under the remaining HMAC assumptions. The PQ tool MUST avoid creating any new master-xpub/xprv export, logging or network disclosure beyond the explicitly authorized local import needed to establish X. No MRI audit or redesign of the legacy wallet is required for release. If the root is known exposed, warn and offer an independent fresh wallet using X; migration is voluntary and must occur before the old authorization becomes unsafe. No second credential or profile is introduced.
+**Owner decision (v1.9): no MRI implementation.** Master Root Isolation is optional future wallet hardening, not a new protocol feature or a release gate. The PQ rule and the recovery design require no changes to existing Core wallet storage, BIP32, descriptors, backups or password handling; a Core wallet integration (Section 14.3) adds code on top of these formats and does not change them. The master xpub is not intended for publication; its confidentiality is a documented user responsibility. An attacker who obtains the master public point and chain code and can solve its discrete logarithm can reconstruct the master xprv and all PQ keys. This can occur through an old backup without a live system compromise. Do not claim that an absence of automatic publication proves historical secrecy. A hardened account xpub does not by itself expose the master under the remaining HMAC assumptions. The PQ tool MUST avoid creating any new master-xpub/xprv export, logging or network disclosure beyond the explicitly authorized local import needed to establish X. No MRI audit or redesign of the legacy wallet is required for release. If the root is known exposed, warn and offer an independent fresh wallet using X; migration is voluntary and must occur before the old authorization becomes unsafe. No second credential or profile is introduced.
 
 Inherited source-reading facts, not independently verified: `wallet/wallet.cpp:3889-3897` discards the original random seed after constructing a master key; `wallet/scriptpubkeyman.cpp:1530-1534` private descriptor export may supply the master for native wallets; `:1537` normalizes public descriptors; `wallet/walletutil.cpp:39,55` constructs a descriptor from a master xpub. Imported descriptors may differ. Unencrypted storage or past backup exposure has not been ruled out. AI-1 documents observed behavior where feasible; uncertainty about historical exposure is an explicit security assumption, not a mandatory MRI project. Profile S remains deferred.
 
@@ -263,7 +263,7 @@ F_PQ is in the consensus flags of a block iff H_act >= 0 and its height h >= H_a
 **Normative rules for parallel operation.**
 
 1. Nodes and wallets MUST continue to accept T0 and T1 for sending and receiving. No deadline and no forced migration exist.
-2. The Core wallet default address type remains Bech32 (T0). The external tool generates T2 only.
+2. The Core wallet default address type remains Bech32 (T0). T2 is generated only by a PQ wallet (the external tool or the Core wallet integration of Section 14.3) and only on explicit request until the threat level of Section 5.2 is raised.
 3. The external tool MUST NOT generate a T2 address while H_act < 0 or its tip height is below H_act, MUST NOT fund T2 while H_act < 0 or before the tip height is at least H_act + k (k is frozen at G1), and MUST show the type of every address.
 4. A transaction MAY mix input types and output types. The external signer MUST receive all prevouts.
 5. Migration is a transaction with inputs of type T0 or T1 and at least one output of type T2. Its inputs are authorized classically until confirmation.
@@ -319,7 +319,7 @@ Use "PQ address" or "witness v2 (PQ) address, Bech32m encoded".
 
 ## 5. Wallet and exposure rules
 
-External wallet/tool, no Core wallet rewrite. Fresh keys per address where possible, fresh change, exposure-first selection (EXPOSED, UNKNOWN, CONCEALED), spend all eligible coins sharing exposed key when fees/privacy/limits permit. Disclosure includes PSBTs, rejected broadcasts, orphan blocks and off-chain leaks. After seed-only restore classify all recovered keys UNKNOWN unless positive evidence exists. No compulsory self-transfer, no archive dependence. `avoid_reuse` excludes spent-from addresses from coin selection (`wallet/spend.cpp:445`, source reading) and is not the desired policy; `avoidpartialspends` is only a grouping aid. Late receipts and offline wallets remain at risk. Migrate legacy outputs to activated PQ addresses before relevant breaks; legacy authorization is still required until confirmed. Release warnings are advisory, not unilateral fund freezes. No guarantee of rescue. Fresh addresses do not fix seed compromise.
+PQ wallet logic lives in an external wallet or tool or in the Core wallet integration of Section 14.3, without a rewrite of the existing Core wallet code paths. Fresh keys per address where possible, fresh change, exposure-first selection (EXPOSED, UNKNOWN, CONCEALED), spend all eligible coins sharing exposed key when fees/privacy/limits permit. Disclosure includes PSBTs, rejected broadcasts, orphan blocks and off-chain leaks. After seed-only restore classify all recovered keys UNKNOWN unless positive evidence exists. No compulsory self-transfer, no archive dependence. `avoid_reuse` excludes spent-from addresses from coin selection (`wallet/spend.cpp:445`, source reading) and is not the desired policy; `avoidpartialspends` is only a grouping aid. Late receipts and offline wallets remain at risk. Migrate legacy outputs to activated PQ addresses before relevant breaks; legacy authorization is still required until confirmed. Release warnings are advisory, not unilateral fund freezes. No guarantee of rescue. Fresh addresses do not fix seed compromise.
 
 ### 5.1 Legacy exposure inventory (G2)
 
@@ -390,7 +390,7 @@ Over the life of one output the extra 8 bytes are about 0.2 percent of the 3,739
 PQ outputs and existing outputs coexist; no migration is forced. The normative specification is Section 4.1; this section summarizes it.
 
 - **Encoding.** Witness v0 addresses keep the Bech32 checksum and must carry a 20- or 32-byte program; witness v1 and above use Bech32m (`key_io.cpp:138-165`), with the same network prefix. A PQ address is a version-2 Bech32m address with a 40-byte program; after the prefix and separator it begins with the character `z`. Programs of up to 40 bytes already decode (`key_io.cpp:194`). PQ cannot be placed under witness v0, because v0 fixes the program length.
-- **Wallets.** The Core wallet keeps generating Bech32 P2WPKH addresses by default (`wallet/wallet.h:148`) and can pay to a PQ address (`addresstype.cpp:95,146,162`: `WitnessUnknown` is extracted, converted to a script and accepted as a valid destination). The external tool generates and spends PQ outputs. A receiver may publish both address types; the sender chooses.
+- **Wallets.** The Core wallet keeps generating Bech32 P2WPKH addresses by default (`wallet/wallet.h:148`) and can pay to a PQ address (`addresstype.cpp:95,146,162`: `WitnessUnknown` is extracted, converted to a script and accepted as a valid destination). The external tool or the Core wallet integration (Section 14.3) generates and spends PQ outputs. A receiver may publish both address types; the sender chooses.
 - **Consensus.** Each input is verified under its own script type. A transaction may spend v0 and v2 inputs together and create outputs of either type. The v2 digest (reused Taproot key-path digest) needs all spent outputs, which validating nodes have; external signers must supply all prevouts. Mixed-input transactions MUST be covered by tests before activation.
 - **Migration.** Moving funds from v0 to v2 is an ordinary payment to a v2 address. Until then v0 funds keep the classical exposure at spend time.
 - **Default type.** The default address type stays Bech32 until the project owner decides otherwise after activation and ecosystem readiness (Section 5.2).
@@ -517,7 +517,7 @@ This is a concrete prototype contract, not an activated consensus specification.
 | SLH suite | SLH-DSA-SHA2-128s, pure mode | favored, decided at G1 |
 | activation | regtest-only configurable height, default disabled | explicit height after G0–G3 |
 
-No new header, coinbase, attestation, MuHash, pruning, mining, P2P, descriptor database or Core wallet changes. MRI is not a feature of v1. No root secrecy guarantee beyond documented assumptions. No Secret Map, forced migration, special validators, extra password, or permanent recovery index. The optional public-only export RPC is separately scoped. The target patch is small; correctness overrides a fixed line-count estimate.
+No new header, coinbase, attestation, MuHash, pruning, mining, P2P or descriptor database changes, and no Core wallet changes in this prototype (the Core wallet integration is a separate track, Section 14.3). MRI is not a feature of v1. No root secrecy guarantee beyond documented assumptions. No Secret Map, forced migration, special validators, extra password, or permanent recovery index. The optional public-only export RPC is separately scoped. The target patch is small; correctness overrides a fixed line-count estimate.
 
 ### 11.1 Patch series and ownership
 
@@ -627,6 +627,31 @@ for coin in validated_export:
 ```
 
 Do not retain expanded secret keys for rejected candidates. Cache public keys only as needed. Use CSPRNG for identifiers, reject known duplicates; restored wallets cannot prove historical non-reuse. A recognition key leak affects privacy and recovery work, not spending under the KDF assumption. Public-key-only watching is not equivalent to a classic xpub: an observer without signing material cannot generate arbitrary future PQ addresses. Pre-generate public addresses offline if needed; no extra backup is required to recover funded outputs.
+
+### 14.3 Core wallet integration (owner direction, December 2026)
+
+Elektron Net has no third-party wallet vendors yet, and not every user will install the mobile wallet. A node operator who runs the Core wallet needs a way to hold long-term funds in PQ outputs without an additional tool. The Core wallet of the reference implementation SHOULD therefore be prepared as a PQ wallet (class W2 of EIP-2), in a track that is separate from the consensus patches P1 to P3 and from the isolated regtest prototype of Part C. Statements in this paper that exclude Core wallet changes describe the consensus prototype and the PQ rule itself, not this track. The external tool of Section 14.1 remains permitted.
+
+**Constraints.** The invariants of Sections 1 and 3.6 stay unchanged: seed-only recovery, no historical block bodies, no persistent recovery index, no secret material in logs, RPC results or crash reports. The Core wallet, the external tool and the mobile wallet MUST use the same canonical byte contract (Section 12) and the same frozen test vectors, so that all three derive the same addresses and recover each other's outputs. The signing and key generation code MUST come from the same pinned, vendored source as the consensus verifier; the consensus build needs verification only, the wallet needs key generation and signing as well.
+
+**Stages.**
+
+| Stage | Content | Depends on |
+|---|---|---|
+| CW-0 | Pre-activation guard: every send path (`sendtoaddress`, `sendmany`, `send`, `sendall`, `walletcreatefundedpsbt`) refuses witness version 2 destinations until activation is confirmed | none |
+| CW-1 | PQ module: root X from the wallet's master key, SEC KDF, locator, tag, commitment, address derivation; unit tests with the frozen vectors | test vectors, G1 |
+| CW-2 | Receive and recover: new output type requested explicitly (`getnewaddress` with a PQ `address_type`, default stays Bech32), ownership detection by tag and commitment, recovery by extending `CWallet::ScanUTXOSet()` with the tag filter over the current UTXO set (the wallet runs inside the node, so no export RPC is needed), key generation deduplicated by identifier, recovered keys in exposure state UNKNOWN | CW-1 |
+| CW-3 | Spend: coin selection and fee estimation with the PQ input weight (about 7.9 KB witness), signing with the reviewed digest over all prevouts, mixed legacy and PQ inputs, change to fresh addresses, fee and amount confirmation | CW-2, consensus patch P2 |
+| CW-4 | Surface: RPC results (`getaddressinfo`, `listunspent`, `getbalances`), exposure-state storage and display, Qt GUI address type and cost warning, backup, restore and wallet migration, documentation, functional tests | CW-3 |
+
+**Gating.** CW-0 is done before any PQ address exists. CW-1 to CW-4 start after the test vectors exist and the suite is chosen at G1. Receiving to a PQ address is enabled in the wallet only after activation is confirmed on the connected chain (EIP-2, W1 rule 2). The wallet shows the threat level of Section 5.2.
+
+**Open points.**
+1. **Root availability.** The root is the original seed or the actual master xprv (Section 2). Descriptor wallets that were created or imported with account-level extended keys do not hold the master xprv. The wallet types that can provide the root MUST be established (AI-1). A wallet without a root reports that PQ is unavailable and does not guess.
+2. **PSBT.** Signing of unknown witness programs through PSBT is not assumed (Section 14.1). Whether to define a PSBT field set, or to keep an internal transaction and prevout bundle, MUST be decided without breaking the PSBT flows that the mobile wallet uses today.
+3. **Encryption.** PQ keys are derived on demand from the root and are not stored. Wallet encryption and unlock behavior MUST be reviewed so that no derived key is written to disk.
+4. **Exposure state.** Local storage of EXPOSED, UNKNOWN and CONCEALED is needed. It is lost on a seed-only restore, where all recovered keys start as UNKNOWN. `avoid_reuse` is not the desired policy (Section 5) and is not reused for this.
+5. **Scope of the GUI.** Which parts of the Qt wallet change in the first release.
 
 ## 15. Activation and compatibility procedure
 
