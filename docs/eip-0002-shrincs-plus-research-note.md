@@ -138,16 +138,16 @@ Access/research date: 6 December 2026. Primary references are preferred. Moving 
 
 ### 6.1 Independent check of 6 December 2026
 
-A web search and page fetches were run for this repository. Result:
+Web search and page reads were run for this repository on 6 December 2026. Result:
 
 | Item | Result |
 |---|---|
-| Challenge repository S3 | Exists and loads. The README is titled "shrincspl.us on Yukon" and asks for a stateless hash-based signature scheme with a Lean 4 proof of its security and resource bounds, submitted as three RV64IM programs (KeyGen, Sign, Verify). The ranking counts signature bytes first, then program bytes. License Apache-2.0. The bundled submission is stated not to be a verified baseline. |
-| Yukon challenge page S2 | Loads with the same task description. The leaderboard is rendered in the browser and could not be read, so no result in bytes was seen. |
-| 2,871-byte result S4 | Not confirmed. It appears neither on the readable pages nor in the search results. The same holds for the terms "SHRINCS+" and "Yukon Research" in the search. This is not evidence against it. |
-| Blockstream announcement S1, short address `shrincspl.us`, Decrypt article | Not readable: the hosts are blocked in the environment used for the check. |
+| Blockstream announcement S1 | Read. Title "shrincspl.us: Help Shrink Bitcoin's Post-Quantum Signatures", Blockstream Team, 3 December 2026. It names SLH-DSA-128s at 7,856 bytes, the SHRINCS stateful path at 548 bytes minimum and the stateless path at 5,777 bytes (26 percent below SLH-DSA-128s). It says that newer constructions "already go lower, the smallest so far without a security proof", without a number. The score is the smallest signature, program size breaks ties, entries are RISC-V machine code with Lean proofs and must stay within cycle limits calibrated against BIP-340 and SLH-DSA-128s. It states: "It is not a call for a quick soft fork, and nothing found here changes Bitcoin's rules." |
+| Short address `shrincspl.us` S2 | Redirects to the Yukon page `https://www.yukon.org/shrincspl-us`. The page describes the task and renders the leaderboard in the browser, so no result in bytes could be read. |
+| Challenge repository S3 | Exists and loads. The README is titled "shrincspl.us on Yukon" and asks for a stateless hash-based signature scheme with a Lean 4 proof of its security and resource bounds, submitted as three RV64IM programs (KeyGen, Sign, Verify). The ranking counts signature bytes first, then program bytes. License Apache-2.0. The bundled submission is stated not to be a verified baseline. The list of pull requests could not be read. |
+| 2,871-byte result S4 | Not confirmed. It does not appear in the announcement, on the readable Yukon pages or in the search results. The announcement only says that smaller unproven constructions exist. This is not evidence against it. |
 | Original SHRINCS sizes | Consistent with Section 1: stateful from 324 bytes, 548 to 4,619 bytes in the draft, stateless 5,777 bytes. The draft BIP is marked "Do NOT use in production". |
-| Media claim "frontrunner for Bitcoin" | A Decrypt article with the title "Meet SHRINCS: Bitcoin's Emerging Frontrunner for a Post-Quantum Signature" exists. Only its title was seen. It names the original SHRINCS, not SHRINCS+. No comparable statement about SHRINCS+ was found. The claim must not be transferred to SHRINCS+. |
+| Media claim "frontrunner for Bitcoin" | A Decrypt article by André Beganski of 19 November 2026 is titled "Meet SHRINCS: Bitcoin's Emerging Frontrunner for a Post-Quantum Signature". Its text calls "SHRINCS, an emerging frontrunner for a post-quantum signature scheme in Bitcoin". It is about the original SHRINCS, predates the SHRINCS+ challenge of 3 December 2026 and does not mention SHRINCS+, Yukon or 2,871 bytes. It also warns about the state-reuse risk of the stateful path. No comparable statement about SHRINCS+ was found. The claim must not be transferred to SHRINCS+, and the announcement itself says the challenge does not change Bitcoin's rules. |
 
 ## Copyright
 
