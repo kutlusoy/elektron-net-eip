@@ -182,7 +182,7 @@ WP-A is the only package that does not depend on any research result and prevent
 
 ## 8. Conformance checklist per component
 
-Rules refer to Section 4.3 of the paper.
+Rules refer to Section 4.3 of the paper. The classes W1 (paying software), W2 (PQ wallet) and W3 (observing software) are defined in [`eip-0002.md`](../eip-0002.md): the Core wallet, the pools and the Electrum fork are W1, the mobile wallet is W1 now and W2 after its signer exists, and the explorer is W3.
 
 | Rule | Node wallet | Mobile | Pools | Explorer | Electrum fork |
 |---|---|---|---|---|---|
