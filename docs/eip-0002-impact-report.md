@@ -271,9 +271,9 @@ Chain facts used here (explorer API, December 2026, estimates at about 1,300 blo
 
 ### 12.1 Principles
 
-1. One switch: the activation height. Until the tip of the connected chain has reached the published activation height, a PQ-aware node behaves exactly like a node without the rule, for validation, relay, mining and wallets (paper Section 15). Everything that is safe without the rule is deployed early and is active from the first day (Section 12.3).
+1. One switch: the activation height. Until the tip of the connected chain has reached the published activation height, a PQ-aware node behaves exactly like a node without the rule for validation and mining; its relay policy is the only difference (principle 3, paper Section 15). Everything that is safe without the rule is deployed early and is active from the first day (Section 12.3).
 2. One change at a time: the PQ activation height MUST keep a safe distance from other scheduled consensus changes, in particular the height 500,000 of release 4.0.6, and MUST NOT share a release with unrelated consensus changes.
-3. Relay and enforcement share the activation height. The release that contains the PQ code is published together with the height and with enough lead time that operators can update before the height is reached.
+3. Relay policy from the release, enforcement at the height. The release that contains the PQ code puts the rule into the standard (relay) flags from the release on and treats version 2 outputs as nonstandard before the height, as in the paper (Section 4.1, items 6 and 7). It is published together with the activation height and with enough lead time that operators can update before the height is reached.
 4. No receiving before enforcement: wallets and services do not create or accept PQ outputs until activation is confirmed (EIP-2, W1 rule 2). Confirmed means that the tip height of the connected chain is at least the published activation height plus the confirmation depth k published with it. Every component compares the tip height with the same published numbers; no separate readiness protocol is needed.
 5. Parallel address families: `be1q`, `be1p` and `be1z` run side by side. Existing funds, addresses and payments are not touched, and each payment chooses its family. This guarantees continuity of existing operation. It does not make a payment to `be1z` safe before activation, which is why the refusal of Section 12.3 is active from the start.
 6. No rollback: after funds exist in PQ outputs the rule cannot be withdrawn, so every defer or abort decision is taken before the height is published (paper Section 15, step 5).
@@ -288,7 +288,7 @@ Chain facts used here (explorer API, December 2026, estimates at about 1,300 blo
 | T4 | Inventory of existing version 2 outputs of exactly 40 bytes on mainnet (paper Section 15, step 1) | Such outputs would become spendable only with a valid PQ signature | `elektron-net` (export and parser) |
 | T5 | Repair the functional test framework for Elektron Net (Section 12.6) | Without it there is no mixed-version rehearsal and no reorg test across the activation height | `elektron-net` |
 | T6 | Differential tests of the PQ verifier against a second implementation and the official NIST test vectors (ACVP) | A verifier that differs between implementations splits the chain | `elektron-net` |
-| T7 | Relay policy and enforcement use the same activation height; the release with the PQ code is published with lead time | Nodes without the policy do not relay PQ spends and reject them as nonstandard | `elektron-net` |
+| T7 | Relay policy is active from the release with the PQ code, consensus enforcement starts at the activation height published with it, with lead time | Nodes without the policy do not relay PQ spends and reject them as nonstandard | `elektron-net` |
 | T8 | Release notes with schedule, minimum versions and a clear instruction for each operator type | Operators of pools, exchanges, explorers and nodes need dates and actions | all |
 
 ### 12.3 Rollout
@@ -304,11 +304,11 @@ The plan has three steps. The activation height is the only switch of the consen
 
 The PQ code of the wallets (key derivation, recovery, signer, address type, user interface) can be part of the same builds. Using it is locked by the height rule of Section 12.1, principle 4: until activation is confirmed the wallets neither create nor accept PQ addresses.
 
-**Step 2: release with the PQ code and the activation height.** One node release that contains the verifier, the relay policy, the activation height and the wallet functions. Nothing changes for anyone before the height. Operators and pools update during the lead time (T2), and the readiness measurement shows whether enough hash power and nodes are ready (gate G2). If the criteria are not met, the height is published later; once it is published it is not moved (Section 12.1, principle 6).
+**Step 2: release with the PQ code and the activation height.** One node release that contains the verifier, the relay policy, the activation height and the wallet functions. Before the height nothing changes in consensus for anyone; upgraded nodes only apply the relay policy of principle 3. Operators and pools update during the lead time (T2), and the readiness measurement shows whether enough hash power and nodes are ready (gate G2). If the criteria are not met, the height is published later; once it is published it is not moved (Section 12.1, principle 6).
 
 **Step 3: activation and enabling.** At the height the upgraded nodes enforce the rule. After the confirmation depth k the wallets enable PQ addresses, the explorer marks valid PQ spends as standard, and pools may pay to PQ addresses.
 
-What must not go out early: the verifier rule, the relay policy for PQ spends, and the use of PQ addresses. These follow the height.
+What goes out only with the code release and the height: the verifier, the relay policy for PQ spends, and the use of PQ addresses.
 
 ### 12.4 Mining: will miners keep working undisturbed?
 
