@@ -52,6 +52,8 @@ Limits:
 | `elektron-net-electrum` | Only if PQ support is wanted | Strict address decoding, otherwise none | Optional |
 | other repositories | No | Version bumps and documentation only | - |
 
+Transition: the upgrade is designed so that nothing changes before activation and non-upgraded software keeps working on the same chain (Section 12). Miners are not disturbed at the Stratum level; the open risks are pool backends and propagation (Section 12.4).
+
 Main conclusion: the first work is not the PQ scheme itself but a set of small guards. Several components accept `be1z...` addresses today and would pay to them before activation, where the output has no PQ authorization rule.
 
 ## 4. Cross-cutting findings
@@ -192,6 +194,8 @@ The fork's `address_to_script` (used to build payments) accepts witness versions
 | WP-G | Mobile integration: signer, recovery, UI, release | WP-E | G2 |
 | WP-H | Pool payout rules after activation, documentation of all repositories | WP-D | G3 |
 | WP-I | Core wallet integration, stages CW-1 to CW-4 (paper Section 14.3) | WP-C, G1 | G2 |
+| WP-J | Repair the functional test framework and run the rehearsals of Section 12.6 | none | G0 |
+| WP-K | Readiness measurement, pool coordination, minimum versions and release communication (Section 12) | WP-J | G2 |
 
 WP-A is the only package that does not depend on any research result and prevents a loss of funds today.
 
@@ -219,6 +223,7 @@ Before this report is used as an acceptance basis:
 4. Test F8 with a PQ output through electrs, including a snapshot bootstrap.
 5. Measure the items listed as unmeasured: mobile recovery scan, explorer rendering of an 8k weight unit witness, relay limits.
 6. Measure SLH-DSA-SHA2-128s key generation, signing and verification on a reference phone for each library candidate of Section 11, and run the official known-answer tests (NIST ACVP) against each.
+7. Load-test each pool backend with a template that contains PQ-sized transactions (template parsing time, job latency, stale shares, block submission) and measure block propagation with and without the PQ policy on the receiving nodes.
 
 ## 10. Rationale and limits of this document
 
@@ -257,6 +262,92 @@ Sources (accessed December 2026):
 - Rust crate documentation (`slh_dsa`): https://docs.rs/lattice-slh-dsa/latest/slh_dsa/
 - liboqs SLH-DSA page: https://openquantumsafe.org/liboqs/algorithms/sig/slh-dsa
 - NIST PQC forum discussion: https://groups.google.com/a/list.nist.gov/g/pqc-forum/c/vtMTuE_3u-0
+
+## 12. Smooth transition and compatibility plan
+
+Goal: the PQ upgrade MUST NOT disturb the existing operation of nodes, miners, wallets and services. Before activation nothing changes for anyone. After activation, software that has not been upgraded keeps working on the same chain for everything except PQ outputs.
+
+Chain facts used here (explorer API, December 2026, estimates at about 1,300 blocks per day): tip height about 342,900 with an average block time of about 68 seconds; the next checkpoint at height 394,560 is about 40 days away; the already scheduled PoW limit activation of release 4.0.6 at height 500,000 is about 120 days away; the nominal 137 day pruning window of 197,280 blocks is about 155 days at the real block time.
+
+### 12.1 Principles
+
+1. Default disabled: until an explicit activation height is reached, a PQ-aware node behaves exactly like a node without the rule, for validation, relay, mining and wallets (paper Section 15).
+2. One change at a time: the PQ activation height MUST keep a safe distance from other scheduled consensus changes, in particular the height 500,000 of release 4.0.6, and MUST NOT share a release with unrelated consensus changes.
+3. Relay before enforcement: the policy that lets nodes relay valid PQ spends is released and widely deployed before the height at which the rule is enforced.
+4. No receiving before enforcement: wallets and services do not create or accept PQ outputs until activation is confirmed (EIP-2, W1 rule 2).
+5. No rollback: after funds exist in PQ outputs the rule cannot be withdrawn, so every defer or abort decision is taken before the height is published (paper Section 15, step 5).
+
+### 12.2 Essential items
+
+| ID | Item | Why it matters | Owner repository |
+|---|---|---|---|
+| T1 | Coordinate with the scheduled height 500,000 and set a minimum node version for both changes | Two flag days close together multiply the risk | `elektron-net` |
+| T2 | Pools and miners enforce the rule before or at activation; template creation uses the same PQ script flags as validation | A non-enforcing majority of hash power can mine invalid PQ spends, which upgraded nodes reject | `elektron-net`, `elektron-net-pool`, `elektron-net-ppool`, `elektron-net-photonpool`, `mining/` tools |
+| T3 | Readiness measurement with real data: node versions of reachable peers (crawler of `elektron-net-seeder`, `getpeerinfo`), mining share by pool, explorer statistics | Paper gate G2 asks for objective criteria but names no source | `elektron-net-seeder`, `elektron-net-mempool` |
+| T4 | Inventory of existing version 2 outputs of exactly 40 bytes on mainnet (paper Section 15, step 1) | Such outputs would become spendable only with a valid PQ signature | `elektron-net` (export and parser) |
+| T5 | Repair the functional test framework for Elektron Net (Section 12.6) | Without it there is no mixed-version rehearsal and no reorg test across the activation height | `elektron-net` |
+| T6 | Differential tests of the PQ verifier against a second implementation and the official NIST test vectors (ACVP) | A verifier that differs between implementations splits the chain | `elektron-net` |
+| T7 | Relay policy released one release before the enforcement height | Nodes without the policy do not relay PQ spends and reject them as nonstandard | `elektron-net` |
+| T8 | Release notes with schedule, minimum versions and a clear instruction for each operator type | Operators of pools, exchanges, explorers and nodes need dates and actions | all |
+
+### 12.3 Rollout phases
+
+| Phase | Content | What changes for node operators, miners, wallets |
+|---|---|---|
+| 0 | Release 4.0.7 (hardening only) | Nothing in consensus |
+| 1 | Small release: payment guards (WP-A), repaired test framework, inventory (T4), readiness measurement (T3) | Wallets and pools stop accepting version 2 destinations |
+| 2 | Prototype, vectors and measurements (WP-B to WP-E, gate G1) | Nothing in production |
+| 3 | Release with the PQ code, rule disabled, relay policy active from a configured height | Operators upgrade at their own pace, no consensus change yet |
+| 4 | Publish the activation height after the readiness criteria of gate G2 are met, with a lead time of at least the proposed checkpoint interval | Pools, exchanges, explorers and wallet builds are ready, receiving stays disabled |
+| 5 | Activation | Upgraded nodes enforce the rule |
+| 6 | Wallets enable receiving to PQ addresses after a confirmation depth k on the connected chain | Users can create PQ addresses |
+
+### 12.4 Mining: will miners keep working undisturbed?
+
+Short answer: for the mining hardware and the Stratum protocol, yes. The risks are in the pool backends, not in the miners.
+
+Facts from the pool code and the PQ design:
+- A Stratum V1 job carries the previous block hash, the coinbase parts, the merkle branch, version, bits and time (`elektron-net-pool` `MiningJob.ts` builds the job from the template). Transaction contents, their number and their sizes do not appear in it. The block header stays 80 bytes (paper Section 1). PQ transactions only change the merkle branch, which grows by one hash per doubling of the transaction count. ASIC and CPU miners therefore see no new field and no larger job.
+- The coinbase and the UTXO attestation do not change. The attestation commits to the UTXO set through MuHash, and PQ outputs enter it like any other script (paper Section 4). Pools keep using the required outputs of the template.
+- `elektron-net-pool` requests templates with `rules: ['segwit']`, parses every template transaction with `bitcoinjs.Transaction.fromHex(t.data)`, take the merkle leaves from the transaction hashes without witness, and submit the block with `block.toHex(false)`, which serializes witnesses (`src/services/stratum-v1-jobs.service.ts`, `src/models/StratumV1Client.ts`). The code has no PQ-specific assumption, but it has never seen witnesses of 7.9 KB. `elektron-net-ppool` has the same file structure (`MiningJob.ts`, `StratumV1Client.ts`) and is expected to behave alike; it was not read in detail.
+- `elektron-net-photonpool` reads the transaction `data` of the template and streams it to its workers in length-prefixed records split into chunks of 60,000 bytes (`MAX_TX_CHUNK` in `src/photon/msg.rs`, `src/photon/gateway.rs`). A transaction larger than one chunk continues in the next, so PQ transactions fit by design. The frame limit of 64 KB applies per chunk.
+- A height-gated rule needs no new template rule: no version bits are involved, so pools that do not know the rule can still request templates.
+
+Where miners can be disturbed:
+1. **Template size and job latency.** A block full of PQ spends is up to about 4 MB, and the template JSON with hex data is about twice that. Pools refresh templates frequently, so parsing, RPC timeouts and memory use of the pool backend (Node.js) can delay new jobs and cause stale shares. This has not been measured. A load test with a PQ-sized template MUST be part of the rehearsal, and operators can bound the template with the node option `-blockmaxweight`.
+2. **Block propagation.** Nodes that do not relay PQ spends (not upgraded, or policy not active) do not have these transactions in their mempool. Compact block reconstruction then needs a round trip to fetch every missing transaction. Pools on such nodes see slower block propagation and a higher orphan rate. Upgraded pools are not affected.
+3. **Pools running an old node after activation.** Their templates simply contain no PQ transactions, because the old policy rejects them. Their blocks remain valid, so mining continues. They lose the fees of PQ transactions and propagate blocks with PQ transactions slower (item 2).
+4. **Unvalidated pool code paths.** Whether the pools' RPC clients and Stratum servers handle responses of this size, and whether coinbase address handling stays correct, MUST be tested. `elektron-net-ppool` and the external miner tools in `elektron-net/mining/` were not read for this.
+5. **Payout addresses.** Pools MUST not pay to PQ addresses before activation (Section 5.5).
+
+Conclusion for operators: miners keep working. Pool operators have to upgrade the node before the enforcement height (T2), run a load test with PQ-sized templates, and watch the orphan rate in the first days after activation.
+
+### 12.5 Behavior of non-upgraded software after activation
+
+| Software | Behavior | Risk |
+|---|---|---|
+| Node without the PQ rule | Follows the same chain while a majority of hash power enforces the rule. Accepts blocks and unconfirmed transactions that spend PQ outputs without a valid signature. Does not relay valid PQ spends (nonstandard) | Receiving a PQ payment on such a node is unsafe |
+| Exchange or service on such a node | Operates as before for all other payments | MUST NOT credit PQ deposits |
+| Old wallet restoring a new seed | Does not see PQ outputs and shows a lower balance | Users fear lost funds; backup and release texts MUST name the minimum wallet version |
+| Mobile app without update | Runs its bundled old node | Same as the first row; update prompts needed |
+| Explorer without update | Shows PQ outputs as unknown and flags their spends as nonstandard | Misleading statistics only |
+
+### 12.6 Test infrastructure and rehearsal
+
+The functional test framework of `elektron-net` does not run against Elektron Net as it is, which was found while testing release 4.0.7 (December 2026):
+- it announces protocol version 70016, the node requires at least 70017 and disconnects the test peers,
+- it looks for the binaries `bitcoind` and similar names instead of `elektrond`,
+- its `create_block` builds blocks without the UTXO attestation, so P2P block tests fail,
+- the `getblocktemplate` documentation check fails because of the additional fields,
+- some tests use `-reindex-chainstate`, which is not available on pruned nodes.
+Until these are repaired, the rehearsal of T2, T5 and T7 cannot be run. Required rehearsals: a regtest or testnet network with old and new nodes and miners, a reorg across the activation height, snapshot bootstrap near a checkpoint, a pool load test with a PQ-sized template, and a node restart with the self-heal path of release 4.0.6.
+
+### 12.7 Open decisions
+
+1. Activation by height only, or with a signaling period in addition.
+2. The minimum lead time between publishing the height and activation, and the criteria that defer the activation.
+3. Whether the node reports PQ readiness (for example in the user agent or a service bit) so that the crawler can count it.
+4. Minimum versions for pools, exchanges and wallets, and how they are communicated.
 
 ## Copyright
 
