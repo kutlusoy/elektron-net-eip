@@ -75,6 +75,9 @@ Access/research date: 6 December 2026. Primary references are preferred. Moving 
 - **[S11] Third-party Rust crate.** https://docs.rs/crate/shrincs/latest: older SHRINCS verifier; check exact version, API, source and license before considering reuse. Not a SHRINCS+ signing SDK.
 - **[S12] Jonas Nick, The Race to Replace Bitcoin's Signatures (2026).** https://nickler.ninja/slides/2026-race-to-replace-bitcoins-signatures.pdf: background linked by the official challenge announcement; presentation not independently reviewed here.
 
+- **[S38] Blockstream Research, OP_CHECKSHRINCS: A Hash-Based Signature Opcode for Post-Quantum Bitcoin.** https://blog.blockstream.com/op_checkshrincs-a-hash-based-signature-opcode-for-post-quantum-bitcoin/: opcode proposal for the original SHRINCS; title seen in a search result, page not read.
+- **[S39] libshrincs, a C implementation with a machine-checked security proof (Delving Bitcoin, 11 August 2026).** https://mirror.b10c.me/delvingbitcoin-org/2026-08-11-libshrincs-a-c-implementation-with-a-machine-checked-security-proof-id2795.html: a C implementation of the original SHRINCS, relevant for the portability route of Section 3; not SHRINCS+ and not reviewed here.
+
 ### 5.3 Standardized baseline, reference implementations and benchmarks
 
 - **[S13] NIST FIPS 205, Stateless Hash-Based Digital Signature Standard (2024).** https://csrc.nist.gov/pubs/fips/205/final: normative SLH-DSA parameters, key generation, signing and verification.
@@ -128,10 +131,23 @@ Access/research date: 6 December 2026. Primary references are preferred. Moving 
 | SLH-DSA sizes | S13 | Standardized |
 | DOA witness/throughput calculations | S13, S21, S25; conditional S4 | Arithmetic, not measurements |
 | Seed/master-xprv recovery requirements | S21, S25 to S28 | Project design; candidate-specific verification required |
-| Android port feasibility | S3, S15, S22, S23, S29 to S33 | Engineering route, no SHRINCS+ build demonstrated |
+| Android port feasibility | S3, S15, S22, S23, S29 to S33, S39 (original SHRINCS only) | Engineering route, no SHRINCS+ build demonstrated |
 | Broader cryptographic risk assessment | S8, S9, S20, S34 to S37 | Monitoring references; not a proof of candidate security |
 
 **Verification status:** public documentation and repository README review, not a complete audit. Core primary links were retrieved by the author of the source note; general standards and engineering links are additional reference pointers and were not individually re-audited. No accepted 2,871-byte submission commit, complete live leaderboard, native Android build, proof reproduction, license audit or benchmark was verified. Obtain those before G1.
+
+### 6.1 Independent check of 6 December 2026
+
+A web search and page fetches were run for this repository. Result:
+
+| Item | Result |
+|---|---|
+| Challenge repository S3 | Exists and loads. The README is titled "shrincspl.us on Yukon" and asks for a stateless hash-based signature scheme with a Lean 4 proof of its security and resource bounds, submitted as three RV64IM programs (KeyGen, Sign, Verify). The ranking counts signature bytes first, then program bytes. License Apache-2.0. The bundled submission is stated not to be a verified baseline. |
+| Yukon challenge page S2 | Loads with the same task description. The leaderboard is rendered in the browser and could not be read, so no result in bytes was seen. |
+| 2,871-byte result S4 | Not confirmed. It appears neither on the readable pages nor in the search results. The same holds for the terms "SHRINCS+" and "Yukon Research" in the search. This is not evidence against it. |
+| Blockstream announcement S1, short address `shrincspl.us`, Decrypt article | Not readable: the hosts are blocked in the environment used for the check. |
+| Original SHRINCS sizes | Consistent with Section 1: stateful from 324 bytes, 548 to 4,619 bytes in the draft, stateless 5,777 bytes. The draft BIP is marked "Do NOT use in production". |
+| Media claim "frontrunner for Bitcoin" | A Decrypt article with the title "Meet SHRINCS: Bitcoin's Emerging Frontrunner for a Post-Quantum Signature" exists. Only its title was seen. It names the original SHRINCS, not SHRINCS+. No comparable statement about SHRINCS+ was found. The claim must not be transferred to SHRINCS+. |
 
 ## Copyright
 
