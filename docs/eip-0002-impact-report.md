@@ -6,7 +6,7 @@
 - **Reference implementation:** [`elektron-net`](https://github.com/kutlusoy/elektron-net) (ground truth for the code facts cited here; this report does not change it)
 - **See also:** [`eip-0002.md`](../eip-0002.md), [`eip-0002-doa-pq-research-paper.md`](eip-0002-doa-pq-research-paper.md)
 - **Discussion:** [Elektron Net Google Group](https://groups.google.com/g/elektronnet)
-- **Status:** Informational analysis by source reading. The findings of Sections 4 and 5 were produced without executing code. Since then the Core wallet guard (CW-0) and the `ispq` RPC field were implemented and tested on the `DAOPQ` branch of `elektron-net` (see Section 7.1). Nothing else was changed in any repository.
+- **Status:** Informational analysis by source reading. The findings of Sections 4 and 5 were produced without executing code. Since then the Core wallet guard (CW-0) and the `ispq` RPC field were implemented and tested on the `DOAPQ` branch of `elektron-net` (see Section 7.1). Nothing else was changed in any repository.
 
 ---
 
@@ -203,7 +203,7 @@ WP-A is the only package that does not depend on any research result and prevent
 
 | Item | State |
 |---|---|
-| WP-A, Core wallet (CW-0) | Implemented on branch `DAOPQ` of `elektron-net` in `CreateTransactionInternal` (`src/wallet/spend.cpp`), so every send path, the GUI and the fee bumper are covered. Chain parameters `PQActivationHeight` (-1 = never) and `PQActivationConfirmations` (6, placeholder), regtest option `-testpqactivationheight`. Unit tests and a regtest run pass. |
+| WP-A, Core wallet (CW-0) | Implemented on branch `DOAPQ` of `elektron-net` in `CreateTransactionInternal` (`src/wallet/spend.cpp`), so every send path, the GUI and the fee bumper are covered. Chain parameters `PQActivationHeight` (-1 = never) and `PQActivationConfirmations` (6, placeholder), regtest option `-testpqactivationheight`. Unit tests and a regtest run pass. |
 | `ispq` detection (Section 5.1) | `validateaddress`, `getaddressinfo`, `decodescript` return `ispq: true` for version 2 programs of exactly 40 bytes. |
 | WP-A, mobile, pools, Electrum fork | Open. |
 | WP-J | Open. |
