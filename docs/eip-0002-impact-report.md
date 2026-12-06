@@ -206,7 +206,8 @@ WP-A is the only package that does not depend on any research result and prevent
 | WP-A, Core wallet (CW-0) | Implemented on branch `DOAPQ` of `elektron-net` in `CreateTransactionInternal` (`src/wallet/spend.cpp`), so every send path, the GUI and the fee bumper are covered. Chain parameters `PQActivationHeight` (-1 = never) and `PQActivationConfirmations` (6, placeholder), regtest option `-testpqactivationheight`. Unit tests and a regtest run pass. |
 | `ispq` detection (Section 5.1) | `validateaddress`, `getaddressinfo`, `decodescript` return `ispq: true` for version 2 programs of exactly 40 bytes. |
 | WP-A, mobile, pools, Electrum fork | Open. |
-| WP-J | Open. |
+| WP-J | Partly done. Framework names, protocol version, template-based blocks, node-made forks and several rehearsal tests are repaired, see Section 12.6. Hand-built blocks and Bitcoin values in many tests are open. |
+| `verifychain` level 4 | Fixed in the same branch, see Section 12.6. |
 
 The value of `PQActivationConfirmations` and the guard design (open decision 3 of Section 6) still need the owner's decision. The guard currently is a chain parameter.
 
@@ -353,13 +354,22 @@ Conclusion for operators: miners keep working. Pool operators have to upgrade th
 
 ### 12.6 Test infrastructure and rehearsal
 
-The functional test framework of `elektron-net` does not run against Elektron Net as it is, which was found while testing release 4.0.7 (December 2026):
-- it announces protocol version 70016, the node requires at least 70017 and disconnects the test peers,
-- it looks for the binaries `bitcoind` and similar names instead of `elektrond`,
-- its `create_block` builds blocks without the UTXO attestation, so P2P block tests fail,
-- the `getblocktemplate` documentation check fails because of the additional fields,
-- some tests use `-reindex-chainstate`, which is not available on pruned nodes.
-Until these are repaired, the rehearsal of T2, T5 and T7 cannot be run. Required rehearsals: a regtest or testnet network with old and new nodes and miners, a reorg across the activation height, snapshot bootstrap near a checkpoint, a pool load test with a PQ-sized template, and a node restart with the self-heal path of release 4.0.6.
+The functional test framework of `elektron-net` did not run against Elektron Net, which was found while testing release 4.0.7 (December 2026). Repaired on branch `DOAPQ` (details in `doc-elektron/guideline-functional-test-framework.md` of `elektron-net`):
+- the P2P version is 70017, the binaries and files are named `elektron*`, `elektrond.pid` and `elektron.conf`,
+- `create_block` takes the attestation and witness commitment outputs from a `getblocktemplate` result,
+- the `getblocktemplate` result documents `coinbase_required_outputs` and `coinbase_script_sig_prefix`,
+- forks for reorg tests are built by the node (`create_empty_fork`, `submit_fork`), so they carry a valid attestation, and the nodes that received them invalidate them,
+- regtest constants (reward 5 coins, difficulty bits, halving period) follow the chain parameters,
+- `rpc_blockchain`, `rpc_generate`, `feature_muhash_attestation_activation` and the mempool reorg tests `mempool_resurrect`, `mempool_truc`, `mempool_updatefromblock`, `mempool_packages`, `mempool_ephemeral_dust` and `wallet_v3_txs` pass.
+
+Still open: tests that build blocks by hand need a node-made attestation and the correct difficulty bits, tests with fixed Bitcoin values (`wallet_basic`, `rpc_psbt`, `wallet_send`) need new values, and `-txindex`, `-txospenderindex` and `-reindex-chainstate` are not available on pruned nodes, so `rpc_txoutproof` and `rpc_gettxspendingprevout` were removed and others need a rewrite.
+
+Findings that matter for the rehearsals:
+- `verifychain` with check level 4 reported every healthy chain as corrupted. Fixed (`fix-report-verifychain-level4-attestation.md`). A false report could force a full resync of a pruned node.
+- Regtest only: `PowLimitFixActivationHeight = 1` makes the minimum-difficulty rule return the post-fix limit (`0x1f07ffff`) after a time gap longer than two block spacings, while a block that follows quickly returns the genesis bits (`0x207fffff`, easier than the limit). The required bits then depend on block timing, and a fork built in real time can carry less work than a chain built after a mock time jump. The fix report describes the fix as a runtime no-op on regtest, so this deviates from its intent. Mainnet is not affected, because the minimum-difficulty rule is off there after height 150,000 and the fix applies from 500,000. Testnet and Testnet4 are not affected, because their genesis bits (`0x1d7fffff`) are harder than the limit, so the walk back returns the real difficulty. Decision for the owner: set the regtest activation height to -1 to restore the no-op, which makes regtest bits constant.
+- New P2P message types MUST NOT be longer than 12 bytes (`CMessageHeader::MESSAGE_TYPE_SIZE`). A longer name asserts in the V1 header and is silently corrupted in the V2 transport. The snapshot messages were shortened once for this reason.
+
+Required rehearsals: a regtest and Testnet4 network with old and new nodes and miners, a reorg across the activation height, snapshot bootstrap near a checkpoint, a pool load test with a PQ-sized template, and a node restart with the self-heal path of release 4.0.6.
 
 ### 12.7 Open decisions
 
@@ -390,7 +400,7 @@ Situation: release 4.0.7 (security hardening) is prepared on its own branch and 
 
 - `main` stays releasable at any time because the mainnet activation height stays unset (-1) until the release that carries the code (paper Section 15).
 - The PQ work is cut into small patches that each build and pass the unaffected legacy tests (paper Section 11.1). The harmless ones (recognition, guards, test vectors) go into `main` early. The verifier and the consensus change go into `main` only after gate G1.
-- The activation is rehearsed as the MuHash activation was: a low height on testnet (250 at that time) and a fixed height on regtest (50), so that mixed-version networks and reorganizations across the height can be tested over a longer period.
+- The activation is rehearsed as the MuHash activation was: a low height on testnet (250 at that time) and a fixed height on regtest (50), so that mixed-version networks and reorganizations across the height can be tested over a longer period. Owner decision of December 2026: the real test network is Testnet4, started fresh with the early-deployment release. All existing activations on it stay as they are. The PQ activation height is -1 (never) until the verifier is released, and is then set as a fixed height in the chain parameters of Testnet4 and Testnet. Only regtest accepts it as a start option (`-testpqactivationheight`), because a differing start value would split a network once a consensus rule exists.
 - The repair of the functional test framework (WP-J) goes first and separately, because the early-deployment branch and the PQ branch both depend on it.
 
 ### 13.4 Order
