@@ -116,7 +116,7 @@ Required:
 - Recovery: after a seed-only restore the app reads a complete export of the current UTXO set from its own node, filters by tag and verifies the commitment. Memory and time on phones are unmeasured. `wallet/CoinRefresh.kt` and the existing `rescanutxoset` flow are not sufficient, because they only see scripts the Core wallet knows.
 - Exposure states EXPOSED, UNKNOWN and CONCEALED (Section 5 of the paper) need local storage. After a seed-only restore all recovered keys are UNKNOWN.
 - UI: 74-character addresses (`AddressFormat`, QR density, scanning), a visible "PQ address" label, a warning about the 7.9 KB witness and its fee, the threat level display, and updates to the backup texts.
-- Crypto library: the app needs an SLH-DSA-SHA2-128s implementation (or the suite selected at G1) with official known-answer tests. Which library or native build is suitable has not been evaluated.
+- Crypto library: the app needs an SLH-DSA-SHA2-128s implementation (or the suite selected at G1) with official known-answer tests. Section 11 lists the candidates found and the open checks. The app currently has no cryptography library dependency besides the Android framework (`app/build.gradle.kts`), `minSdk` is 28 and the ABIs are `arm64-v8a` and `x86_64`.
 - Build and release: a new node version (EIP-2 activation) changes the release tag `v<node version>-m<wallet version>`.
 
 ### 5.3 `elektron-net-mempool`
@@ -162,7 +162,8 @@ The fork's `address_to_script` (used to build payments) accepts witness versions
 4. **Recovery export.** Parser on `dumptxoutset` only, or the optional `exportpqprograms` RPC.
 5. **Mobile recovery limits.** Maximum acceptable scan time and memory on a phone, to be measured at G1.
 6. **Explorer semantics.** How PQ spends are shown before activation (as nonstandard) and after (as standard), and how they are counted in block statistics.
-7. **Suite dependency.** All sizes, address examples and test vectors depend on the suite chosen at G1. The 74-character address and the 40-byte program do not depend on it, the witness sizes do.
+7. **Mobile crypto library.** Pure-Java library (Bouncy Castle) versus native library (Rust crate or C library through the NDK), decided after the measurement of Section 11.
+8. **Suite dependency.** All sizes, address examples and test vectors depend on the suite chosen at G1. The 74-character address and the 40-byte program do not depend on it, the witness sizes do.
 
 ## 7. Work packages and order
 
@@ -202,12 +203,45 @@ Before this report is used as an acceptance basis:
 3. Test F2 and F5 with a handcrafted output and spend on regtest against the node and the mempool backend.
 4. Test F8 with a PQ output through electrs, including a snapshot bootstrap.
 5. Measure the items listed as unmeasured: mobile recovery scan, explorer rendering of an 8k weight unit witness, relay limits.
+6. Measure SLH-DSA-SHA2-128s key generation, signing and verification on a reference phone for each library candidate of Section 11, and run the official known-answer tests (NIST ACVP) against each.
 
 ## 10. Rationale and limits of this document
 
 The report is deliberately separate from the EIP text so that the EIP stays a specification and the research paper stays a design. It contains no normative requirement of its own. Normative statements belong in `eip-0002.md` and the paper. Where this report says MUST it restates a rule of the paper for a concrete component, or names the component-specific consequence of such a rule.
 
 Several components of the Elektron Net stack are derived from Bitcoin ecosystem code. Behavior of unknown witness versions in those codebases is inherited, not designed by this project, which is why the guards of WP-A are needed even though PQ is not implemented.
+
+## 11. Android library research for the SLH-DSA suite
+
+Question: is there a suitable library for SLH-DSA-SHA2-128s on Android (Kotlin app, `minSdk` 28, ABIs `arm64-v8a` and `x86_64`)?
+
+Method and limits: web search only, state of December 2026. No library was built, run or benchmarked, and no source code was read. Statements below are taken from the cited pages and are marked where they are an inference. The result is a candidate list, not a selection. The binding suite choice is made at G1 and the library choice follows from the measurements of Section 9.
+
+| Candidate | Language and form | Evidence found | Open points |
+|---|---|---|---|
+| Bouncy Castle `bcprov-jdk18on` | Java, Gradle dependency, no native build | SLH-DSA with pre-hash and a context parameter added to the provider and the lightweight API in 1.79 (30 October 2024), parameter `slh_dsa_sha2_128s` listed in the JCA spec, current release line 1.87 with a dedicated SLH-DSA engine behind `SLHDSASigner` | Pure-Java speed of signing on phones is unmeasured. The old `pqc.crypto` SLH-DSA classes were removed in 1.86, so new code MUST use the `org.bouncycastle.crypto` classes. Android ships its own repackaged copy of Bouncy Castle that lags upstream, so the app MUST bundle its own copy. Using the lightweight API instead of the JCA provider name avoids a clash with the platform provider (inference, to be verified) |
+| RustCrypto `slh-dsa` and the separate `slh_dsa` crate | Rust, native library behind JNI or UniFFI | Pure-Rust implementations of FIPS 205; the second crate supports all 12 parameter sets and compares keys and signatures byte for byte against the RustCrypto crate in its tests | The RustCrypto crate is described as community maintained and not FIPS validated. No Android-specific reports found. Adds a Rust toolchain to the app build |
+| `pq-code-package/slhdsa-c` (also the primary SLH-DSA implementation in liboqs) | C, buildable with the NDK | Licence MIT, ISC or Apache 2.0; listed in liboqs as "best effort" maintenance and community tier; a downstream wrapper calls it unaudited and experimental | No information found on constant-time behavior or on Android builds. No evidence of a maintained `liboqs-java` or JNI wrapper with SLH-DSA |
+
+Observations:
+- The mobile repository already contains an NDK build setup for the node (`native-build/` in `elektron-net-mobile`), so a native library is possible without a new kind of build.
+- No benchmark of SLH-DSA-SHA2-128s on a smartphone was found. A NIST PQC forum discussion calls the 128s signing slow and an OpenTitan team names its verification speed as a challenge on their platform. Neither figure applies to Android phones.
+- No independent audit, constant-time analysis or side-channel evaluation was found for any candidate. For a wallet that signs with seed-derived keys this is a separate review item, in line with the crypto review of the paper (AI-2).
+- All findings are for SLH-DSA-SHA2-128s. If G1 selects ML-DSA-44 or another suite, the candidate list and the evidence change.
+
+Proposed next steps, to be tracked as part of WP-E and WP-G:
+1. Add Bouncy Castle (current release line, with the `org.bouncycastle.crypto` classes) to a throwaway prototype, run the official known-answer tests, and measure key generation, signing and verification on a reference phone.
+2. If signing time on the reference phone exceeds the pre-registered budget of the paper (Section 17.1), repeat the measurement with a Rust crate and with the C library through the NDK.
+3. Record the library version, build flags, licence, test results and review status in the freeze manifest of the paper (Section 18) before any wallet release.
+
+Sources (accessed December 2026):
+- Bouncy Castle release notes: https://github.com/bcgit/bc-java/blob/main/docs/releasenotes.md
+- Bouncy Castle 1.79 SLH-DSA parameter spec: https://downloads.bouncycastle.org/java/docs/bcprov-jdk13-javadoc/org/bouncycastle/jcajce/spec/SLHDSAParameterSpec.html
+- Bouncy Castle `bcprov-jdk18on` API documentation: https://downloads.bouncycastle.org/java/docs/bcprov-jdk18on-javadoc/
+- Android platform copy of Bouncy Castle: https://android.googlesource.com/platform/external/bouncycastle/+/947a733d/README.android
+- Rust crate documentation (`slh_dsa`): https://docs.rs/lattice-slh-dsa/latest/slh_dsa/
+- liboqs SLH-DSA page: https://openquantumsafe.org/liboqs/algorithms/sig/slh-dsa
+- NIST PQC forum discussion: https://groups.google.com/a/list.nist.gov/g/pqc-forum/c/vtMTuE_3u-0
 
 ## Copyright
 
