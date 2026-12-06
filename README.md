@@ -32,3 +32,5 @@ Having an EIP published here does **not** mean it has consensus or will be adopt
 |--------|-------|--------|------|--------|
 | 1 | EIP Process | Ali Kutlusoy | Process | Deployed |
 | 2 | Post-Quantum Signature Scheme for Elektron Net (DOA-PQ) | Ali Kutlusoy | Specification | Draft |
+
+Reference implementation of EIP-2 so far: the pre-activation payment guard and the `ispq` address detection on the `DOAPQ` branch of [`elektron-net`](https://github.com/kutlusoy/elektron-net). No PQ consensus rule is implemented yet. Details are in [`docs/eip-0002-impact-report.md`](docs/eip-0002-impact-report.md), Section 7.1.

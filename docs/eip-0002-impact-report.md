@@ -6,7 +6,7 @@
 - **Reference implementation:** [`elektron-net`](https://github.com/kutlusoy/elektron-net) (ground truth for the code facts cited here; this report does not change it)
 - **See also:** [`eip-0002.md`](../eip-0002.md), [`eip-0002-doa-pq-research-paper.md`](eip-0002-doa-pq-research-paper.md)
 - **Discussion:** [Elektron Net Google Group](https://groups.google.com/g/elektronnet)
-- **Status:** Informational analysis by source reading. Nothing was executed, built or measured. Nothing in any repository was changed.
+- **Status:** Informational analysis by source reading. The findings of Sections 4 and 5 were produced without executing code. Since then the Core wallet guard (CW-0) and the `ispq` RPC field were implemented and tested on the `DOAPQ` branch of `elektron-net` (see Section 7.1). Nothing else was changed in any repository.
 
 ---
 
@@ -199,6 +199,17 @@ The fork's `address_to_script` (used to build payments) accepts witness versions
 
 WP-A is the only package that does not depend on any research result and prevents a loss of funds today.
 
+### 7.1 Implementation status
+
+| Item | State |
+|---|---|
+| WP-A, Core wallet (CW-0) | Implemented on branch `DOAPQ` of `elektron-net` in `CreateTransactionInternal` (`src/wallet/spend.cpp`), so every send path, the GUI and the fee bumper are covered. Chain parameters `PQActivationHeight` (-1 = never) and `PQActivationConfirmations` (6, placeholder), regtest option `-testpqactivationheight`. Unit tests and a regtest run pass. |
+| `ispq` detection (Section 5.1) | `validateaddress`, `getaddressinfo`, `decodescript` return `ispq: true` for version 2 programs of exactly 40 bytes. |
+| WP-A, mobile, pools, Electrum fork | Open. |
+| WP-J | Open. |
+
+The value of `PQActivationConfirmations` and the guard design (open decision 3 of Section 6) still need the owner's decision. The guard currently is a chain parameter.
+
 ## 8. Conformance checklist per component
 
 Rules refer to Section 4.3 of the paper. The classes W1 (paying software), W2 (PQ wallet) and W3 (observing software) are defined in [`eip-0002.md`](../eip-0002.md): the Core wallet and the mobile wallet are W1 now and W2 after their PQ signers exist, the pools and the Electrum fork are W1, and the explorer is W3.
@@ -356,6 +367,45 @@ Until these are repaired, the rehearsal of T2, T5 and T7 cannot be run. Required
 2. The minimum lead time between publishing the height and activation, and the criteria that defer the activation.
 3. Whether the node reports its version in a way that lets the crawler count PQ-capable nodes (the user agent is enough if every PQ release changes it).
 4. Minimum versions for pools, exchanges and wallets, and how they are communicated.
+
+## 13. Branching and release strategy for `elektron-net`
+
+Situation: release 4.0.7 (security hardening) is prepared on its own branch and not yet merged, while the PQ preparation is long-term work that has to be tested over months. This section proposes how to keep both apart. It is a proposal for the owner. Branch names are chosen by the owner; the names below are examples.
+
+### 13.1 Three strands
+
+| Strand | Content | Base | Lifetime |
+|---|---|---|---|
+| Hotfix | Release 4.0.7: hardening, no PQ | its own branch, merged into `main` and tagged by the owner | days |
+| Early deployment | Step 1 of Section 12.3 for the node: refusal to pay to version 2 addresses in the Core wallet (stage CW-0), repaired functional test framework (WP-J) | `main` after 4.0.7 is merged (example name `4.0.8`) | weeks, released as soon as ready |
+| PQ development | Prototype, consensus patches P0 to P3 of the paper, Core wallet stages CW-1 to CW-4, tests and rehearsals | `main` (example name `pq-prototype`), `main` merged in regularly | months, until the gates G0 to G3 |
+
+### 13.2 Why PQ is not built on the hotfix branch
+
+- The hotfix closes a publicly known vulnerability and should stay small and quick to release. PQ work on top of it slows the release and ties the work to a branch that is not merged.
+- The time scales differ: days against months.
+- The overlap is small. Release 4.0.7 touches `net_processing.cpp`, `net.cpp`, `txdb.cpp`, `dbwrapper.h`, `blockstorage` and parts of `validation.cpp`. PQ touches `script/interpreter.cpp`, `GetBlockScriptFlags` in `validation.cpp`, the policy and the wallet. A later merge of `main` into the PQ branch is expected to be easy.
+
+### 13.3 How the PQ work stays testable and releasable
+
+- `main` stays releasable at any time because the mainnet activation height stays unset (-1) until the release that carries the code (paper Section 15).
+- The PQ work is cut into small patches that each build and pass the unaffected legacy tests (paper Section 11.1). The harmless ones (recognition, guards, test vectors) go into `main` early. The verifier and the consensus change go into `main` only after gate G1.
+- The activation is rehearsed as the MuHash activation was: a low height on testnet (250 at that time) and a fixed height on regtest (50), so that mixed-version networks and reorganizations across the height can be tested over a longer period.
+- The repair of the functional test framework (WP-J) goes first and separately, because the early-deployment branch and the PQ branch both depend on it.
+
+### 13.4 Order
+
+1. Merge the 4.0.7 branch into `main` and tag it.
+2. Create the early-deployment branch from `main` (guard and test framework repair).
+3. Create the PQ branch from `main` and work in parallel.
+
+### 13.5 Version numbers
+
+A large step is a minor version change. The release that carries the PQ code and the activation height changes the minor version (for example 4.1.0). Patch releases (4.0.x) are for hardening and for the early-deployment changes that do not alter consensus. The earlier release 4.0.6 contained a height-gated consensus change as a patch release; the PQ rule is a larger change and should not follow that precedent.
+
+### 13.6 Other repositories
+
+The same naming helps tools and documentation: where a repository needs a branch for the PQ work (`elektron-net-mobile`, `elektron-net-mempool`, `elektron-net-electrs`, `elektron-net-photonpool`, `elektron-net-pool`, `elektron-net-ppool`), the owner can use the same branch names as in `elektron-net`. The early-deployment changes of Section 12.3 (guards, explorer recognition, pool hardening) belong to the short branches, not to the PQ branches.
 
 ## Copyright
 
