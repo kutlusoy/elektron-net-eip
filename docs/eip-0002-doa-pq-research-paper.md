@@ -740,6 +740,7 @@ AI-assisted cryptanalysis is a reason to maintain reproducible alternatives and 
 | SLH-DSA-SHA2-128f | Hash based | FIPS 205, category 1 | Required microbenchmark for faster signing/key generation trade-off |
 | SLH-DSA-SHA2-192s | Hash based | FIPS 205, category 3 | Higher-margin optional comparison |
 | SHRINCS | Hash based, semi-stateful | Draft, targets category 1 | Research only; no production eligibility without independent review and state-safety evidence |
+| SHRINCS+ (challenge candidate) | Hash based, stateless by challenge design | Research challenge, not a standard; reported signature of 2,871 B is not independently verified | Research comparator only, see [`eip-0002-shrincs-plus-research-note.md`](eip-0002-shrincs-plus-research-note.md) |
 | Falcon-512 (padded/max-size reference) | NTRU lattices | FN-DSA standardization in development in consulted sources | Research control, not a non-lattice fallback |
 | Limited-use SLH-DSA | Hash based | SP 800-230 initial public draft | Watchlist; strict signing budget requires separate proof and policy |
 
