@@ -22,7 +22,7 @@
 - Target node change: one native PQ verification branch, one flag, one activation height, digest/checker and precomputation plumbing, cache and policy/mempool integration, one active vendored verifier; exact patch scope subject to testing. No change to block headers, pruning or MuHash. The Core wallet is prepared as a PQ wallet in a separate track (Section 14.3), not by the consensus patches.
 - Cost: 8 extra bytes per output relative to a 32-byte PQ program. A spend carries about 7.9 KB of witness data (8,507 WU for a one-input/two-PQ-output payment, about 15 times a P2WPKH payment, 470 such payments per 4M WU block; arithmetic, not measured). §19.8 lists the consequences of the suite decision.
 - Strategy: everyday payments stay on `be1q` (cheap); the PQ rule is activated in parallel ahead of any threat; long-term holdings may use `be1z` already; wallets move to `be1z` when the owner raises the threat level (Section 5.2). The activation height is the single switch of the consensus rule; changes that are safe without the rule (payment refusal, explorer recognition, pool and wallet code) are deployed early and are active from the first day (Section 15).
-- Status: research specification. Nothing is implemented, measured or audited.
+- Status: research specification. The Core wallet guard (stage CW-0) and the `ispq` field of `validateaddress`, `getaddressinfo` and `decodescript` are implemented on the `DAOPQ` branch of `elektron-net` (commits `b59da3b`, `6094aa8`, regtest option `-testpqactivationheight`, unit tests in `src/wallet/test/spend_tests.cpp`, guideline `doc-elektron/guideline-pq-address-guard.md`). Nothing else is implemented, measured or audited.
 
 ## Team handoff: implement in this order
 
