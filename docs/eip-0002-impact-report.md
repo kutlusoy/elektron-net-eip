@@ -79,7 +79,7 @@ Consequence: before activation a user or a pool can send funds to a `be1z...` ad
 `elektron-net-mempool` maps every script type that Core reports as `witness_unknown` to `unknown` (`backend/src/api/bitcoin/bitcoin-api.ts:366-384`, `backend/src/api/transaction-utils.ts:531-546`), and the frontend recognizes only the `q...` (version 0) and `p...` (version 1) suffixes (`frontend/src/app/shared/address-utils.ts:84-122`). A `be1z...` address has 74 characters and falls through to `unknown`.
 
 **F6. Address length and display.**
-A PQ address has 74 characters (`be` + `1` + 1 version character + 64 data characters + 6 checksum characters), compared with 42 for P2WPKH and 62 for P2TR. This affects QR codes, address grouping and emphasis in the mobile app, input fields, and any fixed-width layouts or regular expressions.
+A PQ address has 74 characters on mainnet (`be` + `1` + 1 version character + 64 data characters + 6 checksum characters) and 75 on the test networks (`tbe` and `rbe` are one character longer), compared with 42 for P2WPKH and 62 for P2TR. This affects QR codes, address grouping and emphasis in the mobile app, input fields, and any fixed-width layouts or regular expressions.
 
 **F7. The mobile app signs through the Core wallet.**
 `elektron-net-mobile` creates descriptor wallets in the bundled node and signs with `walletprocesspsbt` and `signrawtransactionwithkey` (`wallet/SendEngine.kt`, `wallet/PsbtTools.kt`, `wallet/SweepEngine.kt`, `wallet/FeeBumper.kt`). The seed material is in the app (`wallet/Bip39.kt`, `wallet/Bip32.kt`, `wallet/Descriptors.kt`). PQ signing needs a signer in the app itself, because the Core wallet cannot sign PQ.
@@ -131,7 +131,7 @@ Required:
 - Transaction building without PSBT: the paper says not to assume PSBT support for unknown witness signing, so the app needs an internal transaction and prevout bundle, fee display and a mixed-input test.
 - Recovery: after a seed-only restore the app reads a complete export of the current UTXO set from its own node, filters by tag and verifies the commitment. Memory and time on phones are unmeasured. `wallet/CoinRefresh.kt` and the existing `rescanutxoset` flow are not sufficient, because they only see scripts the Core wallet knows.
 - Exposure states EXPOSED, UNKNOWN and CONCEALED (Section 5 of the paper) need local storage. After a seed-only restore all recovered keys are UNKNOWN.
-- UI: 74-character addresses (`AddressFormat`, QR density, scanning), a visible "PQ address" label, a warning about the 7.9 KB witness and its fee, the threat level display, and updates to the backup texts.
+- UI: 74-character (mainnet) and 75-character (test networks) addresses (`AddressFormat`, QR density, scanning), a visible "PQ address" label, a warning about the 7.9 KB witness and its fee, the threat level display, and updates to the backup texts.
 - Crypto library: the app needs an SLH-DSA-SHA2-128s implementation (or the suite selected at G1) with official known-answer tests. Section 11 lists the candidates found and the open checks. The app currently has no cryptography library dependency besides the Android framework (`app/build.gradle.kts`), `minSdk` is 28 and the ABIs are `arm64-v8a` and `x86_64`.
 - Build and release: a new node version (EIP-2 activation) changes the release tag `v<node version>-m<wallet version>`.
 
@@ -140,7 +140,7 @@ Required:
 Facts: see F2, F5 and F6.
 
 Required:
-- Frontend: extend `AddressType` and `detectAddressType` (`frontend/src/app/shared/address-utils.ts`) with a PQ type (prefix `be1z`, `z` plus 70 characters of the Bech32 alphabet after `be1`). The address page, search and link rendering MUST handle it. Show the PQ address type and the PQ witness (two items, public key and signature) in a collapsible block, because a PQ witness is far larger than anything the layout expects.
+- Frontend: extend `AddressType` and `detectAddressType` (`frontend/src/app/shared/address-utils.ts`) with a PQ type (prefix `be1z`, `tbe1z` on the test networks, `rbe1z` on regtest; `z` plus 70 characters of the Bech32 alphabet after the prefix). The address page, search and link rendering MUST handle it. Show the PQ address type and the PQ witness (two items, public key and signature) in a collapsible block, because a PQ witness is far larger than anything the layout expects.
 - Backend: map scripts of the form `OP_2 PUSH40` to a PQ type in `translateScriptPubKeyType` (both copies) instead of `unknown`, because Core reports them as `witness_unknown`.
 - Nonstandard and audit logic (`backend/src/api/common.ts`): outputs of unknown witness versions are already treated as standard where they are valid witness programs, but spends of unknown prevouts are flagged nonstandard. After the policy change of F2 the explorer MUST stop flagging valid PQ spends, otherwise block audit and the transaction feature flags would be wrong. The flagging MUST stay in place before activation.
 - Size and fee displays: a PQ payment is about 8.5k weight units, so charts, fee tables and "virtual size" tooltips need review.
@@ -179,7 +179,7 @@ The fork's `address_to_script` (used to build payments) accepts witness versions
 5. **Mobile recovery limits.** Maximum acceptable scan time and memory on a phone, to be measured at G1.
 6. **Explorer semantics.** How PQ spends are shown before activation (as nonstandard) and after (as standard), and how they are counted in block statistics.
 7. **Mobile crypto library.** Pure-Java library (Bouncy Castle) versus native library (Rust crate or C library through the NDK), decided after the measurement of Section 11.
-8. **Suite dependency.** All sizes, address examples and test vectors depend on the suite chosen at G1. The 74-character address and the 40-byte program do not depend on it, the witness sizes do.
+8. **Suite dependency.** All sizes, address examples and test vectors depend on the suite chosen at G1. The 74- or 75-character address and the 40-byte program do not depend on it, the witness sizes do.
 
 ## 7. Work packages and order
 
