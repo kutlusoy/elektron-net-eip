@@ -1,0 +1,2 @@
+dilithium-py==1.5.1
+slh-dsa==0.2.5

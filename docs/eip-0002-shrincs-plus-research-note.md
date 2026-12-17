@@ -1,7 +1,7 @@
 # Elektron Net - DOA-PQ SHRINCS+ Research Note
 
-- **Version:** 0.1 (draft)
-- **Date:** 6 December 2026
+- **Version:** 0.2 (draft)
+- **Date:** 17 December 2026
 - **Audience:** Core developers, wallet maintainers, AI research and engineering agents
 - **Reference implementation:** [`elektron-net`](https://github.com/kutlusoy/elektron-net) (consensus integration target); [`elektron-net-mobile`](https://github.com/kutlusoy/elektron-net-mobile) (native node build and Android wallet)
 - **See also:** [`eip-0002.md`](../eip-0002.md), [`eip-0002-doa-pq-research-paper.md`](eip-0002-doa-pq-research-paper.md), [`eip-0002-impact-report.md`](eip-0002-impact-report.md)
@@ -11,26 +11,30 @@
 
 ## 1. Scope and comparison
 
+ML-DSA-44 is the initial primary and SLH-DSA-SHA2-128s is the precommitted standby, subject to G0-G3 approval. Both are stateless. The initial activation is expected no earlier than height 1,000,000; this is a planning assumption, not a consensus constant. All full nodes, including Android/ARM64 mobile full nodes, retain mandatory pruning at 197,280 blocks. No additional permanent UTXO bytes, index or per-output consensus metadata are introduced relative to the existing 40-byte DOA-PQ program. The existing classical address families remain supported. Recovery of keys and discovery of live outputs are distinct from safe spendability: at least one bound, secure and authorized path must remain available.
+
+The current paired commitment has a serialized primary witness of 3,772 bytes and standby witness of 7,926 bytes. The table below retains single-suite reference sizes for comparison; a paired path adds a 33-byte serialized sibling item.
+
 SHRINCS+ (shrincspl.us) is Blockstream and Yukon's research challenge for smaller stateless hash-based signatures. It is not yet a frozen signature standard or a production library. The existing SHRINCS draft is a separate, semi-stateful construction and is included only as a reference.
 
 | Property | SLH-DSA-SHA2-128s | SHRINCS draft (stateless path) | SHRINCS+ challenge candidate |
 |---|---:|---:|---:|
 | Signature | 7,856 B | 5,777 B | 2,871 B reported; not independently verified |
 | Public key | 32 B | 48 B | Candidate-specific; not confirmed |
-| DOA-PQ witness per input | 7,893 B | 5,830 B | 2,924 B if public key is 48 B |
+| DOA-PQ witness per input | 7,926 B | 5,863 B | 2,957 B if public key is 48 B |
 | Signing state required | None | None for recovery path | None by challenge design |
 | Cryptographic basis | Hash-based | Hash-based | Hash-based challenge |
 | Standardization | NIST FIPS 205 | Draft | Research |
 | Android signing/verification timing | Baseline to measure | Not comparable yet | Not measured |
 
-Witness calculation: two stack items, one byte for item count, one byte for the public-key length and three bytes for signature length. With the existing 153-byte stripped transaction (one input, two PQ outputs), weight = 4 x 153 + 2 + witness bytes. At 4 million WU and 60-second blocks, SLH-DSA permits 470 such transactions per block; a hypothetical 2,924-byte witness permits 1,130 (18.83 TPS), about 2.4 times the baseline. These are arithmetic ceilings excluding block overhead, not benchmarks. The reported 2,871-byte result comes from a public Yukon social-media report; the exact candidate, key size, proof assumptions and current leaderboard position remain unverified.
+Witness calculation: three stack items (public key, signature, 32-byte sibling), one byte for item count, one byte each for the public-key and sibling lengths and three bytes for signature length. With the existing 153-byte stripped transaction (one input, two PQ outputs), weight = 4 x 153 + 2 + witness bytes. At 4 million WU and 60-second blocks, SLH-DSA permits 468 such transactions per block; a hypothetical 2,957-byte witness permits 1,120 (18.67 TPS), about 2.4 times the baseline. These are arithmetic ceilings excluding block overhead, not benchmarks. The reported 2,871-byte result comes from a public Yukon social-media report; the exact candidate, key size, proof assumptions and current leaderboard position remain unverified.
 
 ## 2. Non-negotiable DOA-PQ requirements
 
 - Fully stateless signing for normal operation and recovery: no persistent counter, one-time-key usage ledger, additional backup or dependence on past signatures. Repeated signing, RBF, parallel devices and restored wallets must remain safe within the reviewed signing-query limits.
 - Recover every correctly generated live PQ output from either the original wallet seed (including any original passphrase) or its actual BIP32 master extended private key (xprv, including chain code), plus the complete authenticated current UTXO set. A bare scalar or unrelated leaf key is not equivalent to the master xprv.
 - Deterministic KeyGen from suite-separated SEC material. Freeze the required seed length and mapping to the selected primitive; no assumption that the SLH-DSA 48-byte KeyGen input can be reused unchanged. Same root and locator must reproduce the same public key across all platforms.
-- Preserve the 64-bit locator, full 256-bit commitment, 40-byte witness program and Iron Gate (commitment AND signature verification). Freeze suite-specific domains, encodings and digest semantics before funding. Exactly one initial active PQ suite; no silent replacement of an already funded suite.
+- Preserve the 64-bit locator, full 256-bit commitment, 40-byte witness program and Iron Gate (commitment AND signature verification). Freeze suite-specific domains, encodings and digest semantics before funding. Exactly one bound PQ suite is authorized at a given height; future unbound candidates require a separate EIP and authorized UTXO rotation.
 - No dependency on historical blocks, MuHash changes, new permanent indexes, or extra recovery metadata. The existing 197,280-block retention policy remains unchanged. Smaller witnesses reduce relay bandwidth, fees and retained block bodies, not the size of the live PQ output program.
 - Review security assumptions, multi-target and chosen-message security, signing-query limits, shared hash dependencies, master-root confidentiality and side channels. Machine-checked challenge proofs must be evaluated for their exact theorem and assumptions; they are not automatically a production audit or proof of DOA-PQ security.
 
@@ -48,7 +52,7 @@ Recommended route:
 
 ## 4. Decision
 
-Retain SLH-DSA-SHA2-128s as the preferred production candidate. Prioritize SHRINCS+ as a research comparator because it could deliver materially smaller witnesses without sacrificing stateless recovery. Select it only if its security, deterministic recovery, portability and performance pass EIP-0002 gates G0 to G3. No mainnet change or Android compatibility claim is authorized by this note.
+Retain ML-DSA-44 as primary and SLH-DSA-SHA2-128s as precommitted standby. Prioritize SHRINCS+ as a research comparator because it could deliver materially smaller witnesses without sacrificing stateless recovery. Consider it in a future EIP only if its security, deterministic recovery, portability and performance pass EIP-0002 gates G0 to G3. No mainnet change or Android compatibility claim is authorized by this note.
 
 ## 5. Original sources and wider engineering bibliography
 
