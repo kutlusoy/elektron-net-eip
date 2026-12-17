@@ -624,6 +624,8 @@ Elektron Net has no third-party wallet vendors yet, and not every user will inst
 | CW-3 | Spend: coin selection and fee estimation with the PQ input weight (about 7.9 KB witness), signing with the reviewed digest over all prevouts, mixed legacy and PQ inputs, change to fresh addresses, fee and amount confirmation | CW-2, consensus patch P2 |
 | CW-4 | Surface: RPC results (`getaddressinfo`, `listunspent`, `getbalances`), exposure-state storage and display, Qt GUI address type and cost warning, backup, restore and wallet migration, documentation, functional tests | CW-3 |
 
+**Implementation note (December 2026).** Open point 1 is resolved for descriptor wallets that hold keys: the wallet key is the private key at index 0 of the active native segwit receive chain, and the PQ seed is `HMAC-SHA256("ElektronNet/DOA-PQ/v2/wallet-key", key)`. Coin type 1370 is the default; coin type 0 occurs only in Core wallets created before 4.0.4 and is reached with `listpqseeds` and `importpqseed <seed>`. Recovery runs over the current UTXO set and works on pruned nodes. The procedure is described in `guideline-pq-wallet-recovery.md` of `elektron-net`.
+
 **Gating.** CW-0 is done before any PQ address exists. CW-1 to CW-4 start after the test vectors exist and the suite is chosen at G1. Receiving to a PQ address is enabled in the wallet only after activation is confirmed on the connected chain (EIP-2, W1 rule 2). The wallet shows the threat level of Section 5.2.
 
 **Open points.**
