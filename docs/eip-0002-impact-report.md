@@ -1,10 +1,10 @@
 # Elektron Net - EIP-2 (DOA-PQ) Implementation Impact Report
 
-- **Version:** 0.1 (draft)
-- **Date:** 6 December 2026
+- **Version:** 0.2 (draft)
+- **Date:** 17 December 2026
 - **Audience:** Core developers, wallet maintainers, explorer, pool and service operators, AI research and engineering agents
 - **Reference implementation:** [`elektron-net`](https://github.com/kutlusoy/elektron-net) (ground truth for the code facts cited here; this report does not change it)
-- **See also:** [`eip-0002.md`](../eip-0002.md), [`eip-0002-doa-pq-research-paper.md`](eip-0002-doa-pq-research-paper.md)
+- **See also:** [`eip-0002.md`](../eip-0002.md), [`eip-0002-doa-pq-research-paper.md`](eip-0002-doa-pq-research-paper.md), [`eip-0002-shrincs-plus-research-note.md`](eip-0002-shrincs-plus-research-note.md)
 - **Discussion:** [Elektron Net Google Group](https://groups.google.com/g/elektronnet)
 - **Status:** Informational analysis by source reading. The findings of Sections 4 and 5 were produced without executing code. Since then the Core wallet guard (CW-0) and the `ispq` RPC field were implemented and tested on the `DOAPQ` branch of `elektron-net` (see Section 7.1). Nothing else was changed in any repository.
 
@@ -41,6 +41,11 @@ Limits:
 
 ## 3. Summary
 
+ML-DSA-44 is the initial primary and SLH-DSA-SHA2-128s is the precommitted standby, subject to G0-G3 approval. Both are stateless. The initial activation is expected no earlier than height 1,000,000; this is a planning assumption, not a consensus constant. All full nodes, including Android/ARM64 mobile full nodes, retain mandatory pruning at 197,280 blocks. No additional permanent UTXO bytes, index or per-output consensus metadata are introduced relative to the existing 40-byte DOA-PQ program. The existing classical address families remain supported. Recovery of keys and discovery of live outputs are distinct from safe spendability: at least one bound, secure and authorized path must remain available.
+
+Core must enforce the ordered two-leaf commitment and three-item witness, with height-selected authorization. Wallets derive both keys; explorers and pools account for 3,772-byte primary and 7,926-byte standby serialized witnesses. Update activation/reorg/cache tests, fee estimates and witness parsing. Initial activation and subsequent switch have distinct compatibility requirements. Future unbound suites require authorized rotation and a separate EIP.
+
+
 | Repository | Affected | Required work | Priority |
 |---|---|---|---|
 | `elektron-net` (node, Core wallet) | Yes, most | Consensus branch, activation, policy, pre-activation payment guard, PQ tooling decision | Guard now, consensus after G1 |
@@ -73,13 +78,13 @@ Consequence: before activation a user or a pool can send funds to a `be1z...` ad
 `src/outputtype.h` knows only legacy, P2SH-segwit, Bech32 and Bech32m. PQ outputs are not "mine" for the Core wallet. They would not appear in `listunspent` or in the balance. The paper's consensus prototype assigns PQ key handling, recovery and signing to an external wallet or tool (Sections 5 and 14). The owner direction of December 2026 is to prepare the Core wallet as a PQ wallet as well, because there are no third-party wallet vendors yet and not every user will install the mobile wallet (paper Section 14.3, EIP-2 class W2). What is missing is the guard of F1 and the work of Section 5.1.1.
 
 **F4. The dust threshold assumes a cheap spend.**
-`src/policy/policy.cpp` (`GetDustThreshold`) computes the spend cost of any witness program as a P2WPKH spend (107 witness bytes with the segwit discount). A PQ spend carries about 7.9 KB of witness data. The threshold therefore understates the cost of spending small PQ outputs. Whether to change it is a policy question for the prototype (Section 6).
+`src/policy/policy.cpp` (`GetDustThreshold`) computes the spend cost of any witness program as a P2WPKH spend (107 witness bytes with the segwit discount). A PQ spend carries about 3.8 KB primary / 7.9 KB standby of witness data. The threshold therefore understates the cost of spending small PQ outputs. Whether to change it is a policy question for the prototype (Section 6).
 
 **F5. Explorers classify unknown scripts as unknown.**
 `elektron-net-mempool` maps every script type that Core reports as `witness_unknown` to `unknown` (`backend/src/api/bitcoin/bitcoin-api.ts:366-384`, `backend/src/api/transaction-utils.ts:531-546`), and the frontend recognizes only the `q...` (version 0) and `p...` (version 1) suffixes (`frontend/src/app/shared/address-utils.ts:84-122`). A `be1z...` address has 74 characters and falls through to `unknown`.
 
 **F6. Address length and display.**
-A PQ address has 74 characters (`be` + `1` + 1 version character + 64 data characters + 6 checksum characters), compared with 42 for P2WPKH and 62 for P2TR. This affects QR codes, address grouping and emphasis in the mobile app, input fields, and any fixed-width layouts or regular expressions.
+A PQ address has 74 characters on mainnet (`be` + `1` + 1 version character + 64 data characters + 6 checksum characters) and 75 on the test networks (`tbe` and `rbe` are one character longer), compared with 42 for P2WPKH and 62 for P2TR. This affects QR codes, address grouping and emphasis in the mobile app, input fields, and any fixed-width layouts or regular expressions.
 
 **F7. The mobile app signs through the Core wallet.**
 `elektron-net-mobile` creates descriptor wallets in the bundled node and signs with `walletprocesspsbt` and `signrawtransactionwithkey` (`wallet/SendEngine.kt`, `wallet/PsbtTools.kt`, `wallet/SweepEngine.kt`, `wallet/FeeBumper.kt`). The seed material is in the app (`wallet/Bip39.kt`, `wallet/Bip32.kt`, `wallet/Descriptors.kt`). PQ signing needs a signer in the app itself, because the Core wallet cannot sign PQ.
@@ -131,8 +136,8 @@ Required:
 - Transaction building without PSBT: the paper says not to assume PSBT support for unknown witness signing, so the app needs an internal transaction and prevout bundle, fee display and a mixed-input test.
 - Recovery: after a seed-only restore the app reads a complete export of the current UTXO set from its own node, filters by tag and verifies the commitment. Memory and time on phones are unmeasured. `wallet/CoinRefresh.kt` and the existing `rescanutxoset` flow are not sufficient, because they only see scripts the Core wallet knows.
 - Exposure states EXPOSED, UNKNOWN and CONCEALED (Section 5 of the paper) need local storage. After a seed-only restore all recovered keys are UNKNOWN.
-- UI: 74-character addresses (`AddressFormat`, QR density, scanning), a visible "PQ address" label, a warning about the 7.9 KB witness and its fee, the threat level display, and updates to the backup texts.
-- Crypto library: the app needs an SLH-DSA-SHA2-128s implementation (or the suite selected at G1) with official known-answer tests. Section 11 lists the candidates found and the open checks. The app currently has no cryptography library dependency besides the Android framework (`app/build.gradle.kts`), `minSdk` is 28 and the ABIs are `arm64-v8a` and `x86_64`.
+- UI: 74-character (mainnet) and 75-character (test networks) addresses (`AddressFormat`, QR density, scanning), a visible "PQ address" label, a warning about the 3.8 KB primary / 7.9 KB standby witness and its fee, the threat level display, and updates to the backup texts.
+- Crypto library: the app needs both ML-DSA-44 and SLH-DSA-SHA2-128s implementations with official known-answer tests. Section 11 lists the candidates found and the open checks. The app currently has no cryptography library dependency besides the Android framework (`app/build.gradle.kts`), `minSdk` is 28 and the ABIs are `arm64-v8a` and `x86_64`.
 - Build and release: a new node version (EIP-2 activation) changes the release tag `v<node version>-m<wallet version>`.
 
 ### 5.3 `elektron-net-mempool`
@@ -140,7 +145,7 @@ Required:
 Facts: see F2, F5 and F6.
 
 Required:
-- Frontend: extend `AddressType` and `detectAddressType` (`frontend/src/app/shared/address-utils.ts`) with a PQ type (prefix `be1z`, `z` plus 70 characters of the Bech32 alphabet after `be1`). The address page, search and link rendering MUST handle it. Show the PQ address type and the PQ witness (two items, public key and signature) in a collapsible block, because a PQ witness is far larger than anything the layout expects.
+- Frontend: extend `AddressType` and `detectAddressType` (`frontend/src/app/shared/address-utils.ts`) with a PQ type (prefix `be1z`, `tbe1z` on the test networks, `rbe1z` on regtest; `z` plus 70 characters of the Bech32 alphabet after the prefix). The address page, search and link rendering MUST handle it. Show the PQ address type and the PQ witness (two items, public key and signature) in a collapsible block, because a PQ witness is far larger than anything the layout expects.
 - Backend: map scripts of the form `OP_2 PUSH40` to a PQ type in `translateScriptPubKeyType` (both copies) instead of `unknown`, because Core reports them as `witness_unknown`.
 - Nonstandard and audit logic (`backend/src/api/common.ts`): outputs of unknown witness versions are already treated as standard where they are valid witness programs, but spends of unknown prevouts are flagged nonstandard. After the policy change of F2 the explorer MUST stop flagging valid PQ spends, otherwise block audit and the transaction feature flags would be wrong. The flagging MUST stay in place before activation.
 - Size and fee displays: a PQ payment is about 8.5k weight units, so charts, fee tables and "virtual size" tooltips need review.
@@ -156,7 +161,7 @@ Expected: no change. Required: a regression test on regtest (or a recorded fixtu
 - `elektron-net-photonpool`: `src/addr.rs` `script_for_address` MUST reject witness version 2 programs of length 40 until activation is confirmed, and SHOULD reject unknown versions in general. Coinbase payouts to a PQ address before activation would be unprotected.
 - `elektron-net-pool`: `BitcoinAddressValidator` MUST apply the same rule. Whether payouts and miner-supplied addresses go through this validator everywhere was not checked.
 - `elektron-net-ppool`: no address validation of this kind was found in the searched code. The coinbase and payout path was not read in detail and needs a check.
-- After activation: payouts to PQ addresses are a policy decision for each pool. A coinbase output is spent later like any output, so the 7.9 KB spend cost lands on the miner.
+- After activation: payouts to PQ addresses are a policy decision for each pool. A coinbase output is spent later like any output, so the 3.8 KB primary / 7.9 KB standby spend cost lands on the miner.
 
 ### 5.6 `elektron-net-electrum`
 
@@ -179,7 +184,7 @@ The fork's `address_to_script` (used to build payments) accepts witness versions
 5. **Mobile recovery limits.** Maximum acceptable scan time and memory on a phone, to be measured at G1.
 6. **Explorer semantics.** How PQ spends are shown before activation (as nonstandard) and after (as standard), and how they are counted in block statistics.
 7. **Mobile crypto library.** Pure-Java library (Bouncy Castle) versus native library (Rust crate or C library through the NDK), decided after the measurement of Section 11.
-8. **Suite dependency.** All sizes, address examples and test vectors depend on the suite chosen at G1. The 74-character address and the 40-byte program do not depend on it, the witness sizes do.
+8. **Suite dependency.** All sizes, address examples and test vectors depend on the suite chosen at G1. The 74- or 75-character address and the 40-byte program do not depend on it, the witness sizes do.
 
 ## 7. Work packages and order
 
@@ -259,7 +264,7 @@ Observations:
 - The mobile repository already contains an NDK build setup for the node (`native-build/` in `elektron-net-mobile`), so a native library is possible without a new kind of build.
 - No benchmark of SLH-DSA-SHA2-128s on a smartphone was found. A NIST PQC forum discussion calls the 128s signing slow and an OpenTitan team names its verification speed as a challenge on their platform. Neither figure applies to Android phones.
 - No independent audit, constant-time analysis or side-channel evaluation was found for any candidate. For a wallet that signs with seed-derived keys this is a separate review item, in line with the crypto review of the paper (AI-2).
-- All findings are for SLH-DSA-SHA2-128s. If G1 selects ML-DSA-44 or another suite, the candidate list and the evidence change.
+- All findings are for SLH-DSA-SHA2-128s. ML-DSA-44 also requires native integration and independent testing; these SLH findings alone do not establish compatibility.
 
 Proposed next steps, to be tracked as part of WP-E and WP-G:
 1. Add Bouncy Castle (current release line, with the `org.bouncycastle.crypto` classes) to a throwaway prototype, run the official known-answer tests, and measure key generation, signing and verification on a reference phone.
@@ -329,7 +334,7 @@ Short answer: for the mining hardware and the Stratum protocol, yes. The risks a
 Facts from the pool code and the PQ design:
 - A Stratum V1 job carries the previous block hash, the coinbase parts, the merkle branch, version, bits and time (`elektron-net-pool` `MiningJob.ts` builds the job from the template). Transaction contents, their number and their sizes do not appear in it. The block header stays 80 bytes (paper Section 1). PQ transactions only change the merkle branch, which grows by one hash per doubling of the transaction count. ASIC and CPU miners therefore see no new field and no larger job.
 - The coinbase and the UTXO attestation do not change. The attestation commits to the UTXO set through MuHash, and PQ outputs enter it like any other script (paper Section 4). Pools keep using the required outputs of the template.
-- `elektron-net-pool` requests templates with `rules: ['segwit']`, parses every template transaction with `bitcoinjs.Transaction.fromHex(t.data)`, take the merkle leaves from the transaction hashes without witness, and submit the block with `block.toHex(false)`, which serializes witnesses (`src/services/stratum-v1-jobs.service.ts`, `src/models/StratumV1Client.ts`). The code has no PQ-specific assumption, but it has never seen witnesses of 7.9 KB. `elektron-net-ppool` has the same file structure (`MiningJob.ts`, `StratumV1Client.ts`) and is expected to behave alike; it was not read in detail.
+- `elektron-net-pool` requests templates with `rules: ['segwit']`, parses every template transaction with `bitcoinjs.Transaction.fromHex(t.data)`, take the merkle leaves from the transaction hashes without witness, and submit the block with `block.toHex(false)`, which serializes witnesses (`src/services/stratum-v1-jobs.service.ts`, `src/models/StratumV1Client.ts`). The code has no PQ-specific assumption, but it has never seen witnesses of 3.8 KB primary / 7.9 KB standby. `elektron-net-ppool` has the same file structure (`MiningJob.ts`, `StratumV1Client.ts`) and is expected to behave alike; it was not read in detail.
 - `elektron-net-photonpool` reads the transaction `data` of the template and streams it to its workers in length-prefixed records split into chunks of 60,000 bytes (`MAX_TX_CHUNK` in `src/photon/msg.rs`, `src/photon/gateway.rs`). A transaction larger than one chunk continues in the next, so PQ transactions fit by design. The frame limit of 64 KB applies per chunk.
 - A height-gated rule needs no new template rule: no version bits are involved, so pools that do not know the rule can still request templates.
 
@@ -366,7 +371,7 @@ Still open: tests that build blocks by hand need a node-made attestation and the
 
 Findings that matter for the rehearsals:
 - `verifychain` with check level 4 reported every healthy chain as corrupted. Fixed (`fix-report-verifychain-level4-attestation.md`). A false report could force a full resync of a pruned node.
-- Regtest only: `PowLimitFixActivationHeight = 1` makes the minimum-difficulty rule return the post-fix limit (`0x1f07ffff`) after a time gap longer than two block spacings, while a block that follows quickly returns the genesis bits (`0x207fffff`, easier than the limit). The required bits then depend on block timing, and a fork built in real time can carry less work than a chain built after a mock time jump. The fix report describes the fix as a runtime no-op on regtest, so this deviates from its intent. Mainnet is not affected, because the minimum-difficulty rule is off there after height 150,000 and the fix applies from 500,000. Testnet and Testnet4 are not affected, because their genesis bits (`0x1d7fffff`) are harder than the limit, so the walk back returns the real difficulty. Decision for the owner: set the regtest activation height to -1 to restore the no-op, which makes regtest bits constant.
+- Regtest only, fixed: with `PowLimitFixActivationHeight = 1` the minimum-difficulty rule returned the post-fix limit (`0x1f07ffff`) after a time gap longer than two block spacings, while a block that followed quickly returned the genesis bits (`0x207fffff`). The required bits depended on block timing, and a fork built in real time could carry less work than a chain built after a mock time jump. Regtest now sets the height to -1, so its bits are constant, as the fix report intended. Mainnet is not affected, because the minimum-difficulty rule is off there after height 150,000 and the fix applies from 500,000. Testnet and Testnet4 are not affected, because their genesis bits (`0x1d7fffff`) are harder than the limit, so the walk back returns the real difficulty.
 - New P2P message types MUST NOT be longer than 12 bytes (`CMessageHeader::MESSAGE_TYPE_SIZE`). A longer name asserts in the V1 header and is silently corrupted in the V2 transport. The snapshot messages were shortened once for this reason.
 
 Required rehearsals: a regtest and Testnet4 network with old and new nodes and miners, a reorg across the activation height, snapshot bootstrap near a checkpoint, a pool load test with a PQ-sized template, and a node restart with the self-heal path of release 4.0.6.
@@ -416,6 +421,10 @@ A large step is a minor version change. The release that carries the PQ code and
 ### 13.6 Other repositories
 
 The same naming helps tools and documentation: where a repository needs a branch for the PQ work (`elektron-net-mobile`, `elektron-net-mempool`, `elektron-net-electrs`, `elektron-net-photonpool`, `elektron-net-pool`, `elektron-net-ppool`), the owner can use the same branch names as in `elektron-net`. The early-deployment changes of Section 12.3 (guards, explorer recognition, pool hardening) belong to the short branches, not to the PQ branches.
+
+### Mobile and hardware-wallet evidence requirements
+
+Both suites must pass native Android/ARM64 full-node verification, local signing and complete recovery tests on representative low-end devices. Record worst valid and invalid block validation, peak RAM/stack, thermal throttling, energy, latency percentiles and recovery time including both key generations. Hardware wallets must reproduce the same root and locator derivation without extra backups. Public benchmark sources for evaluation include [pqm4](https://github.com/mupq/pqm4/blob/master/benchmarks.md), [liboqs](https://github.com/open-quantum-safe/liboqs), [FIPS 204](https://csrc.nist.gov/pubs/fips/204/final) and [FIPS 205](https://csrc.nist.gov/pubs/fips/205/final). Pin versions, hardware, clock, compiler and parameter set; distinguish precursor SPHINCS+ from standardized SLH-DSA. No new external timing values are asserted without source verification. Existing published measurements are retained as historical evidence, not mobile or hardware-wallet results.
 
 ## Copyright
 

@@ -1,8 +1,8 @@
 # Elektron Net - Dynamic Ownership Attestation (DOA-PQ)
 ## Post-quantum ownership and seed-only recovery within existing witness formats
 
-- **Version:** 2.3 (supersedes v2.2). SLH-DSA-SHA2-128s is the favored suite; other suites stay open alternatives; G1 decides. v2.3 adds the Core wallet track (Section 14.3) and the simplified rollout (Section 15).
-- **Date:** 4 December 2026
+- **Version:** 2.4 (draft)
+- **Date:** 17 December 2026
 - **Audience:** Core developers and AI research/engineering agents
 - **Reference implementation:** [`elektron-net`](https://github.com/kutlusoy/elektron-net) (ground truth for the code facts cited here; EIP repository: [`elektron-net-eip`](https://github.com/kutlusoy/elektron-net-eip))
 - **Discussion:** [Elektron Net Google Group](https://groups.google.com/g/elektronnet)
@@ -12,15 +12,13 @@
 
 ---
 
-> PQ first. Reuse existing formats. Preserve recovery after history disappears. Treat P = NP hardening as a measurable bonus, never as immunity.
-
 **In short**
 
 - New address family `be1z...` (Bech32m, witness v2, 40-byte program: 8-byte locator plus 32-byte hash). Old addresses stay unchanged and coexist.
-- Post-quantum signature suite: SLH-DSA-SHA2-128s (FIPS 205, stateless, hash-based), favored by the owner on 4 December 2026 because the project's long-term direction is hash-based systems. ML-DSA-44 and the other candidates of §19 stay open alternatives; ML-DSA-44 is the efficiency reference. G1 makes the binding choice against measured budgets; no suite is approved for mainnet yet.
+- ML-DSA-44 is the initial primary and SLH-DSA-SHA2-128s is the precommitted standby, subject to G0-G3 approval. Both are stateless. The initial activation is expected no earlier than height 1,000,000; this is a planning assumption, not a consensus constant. All full nodes, including Android/ARM64 mobile full nodes, retain mandatory pruning at 197,280 blocks. No additional permanent UTXO bytes, index or per-output consensus metadata are introduced relative to the existing 40-byte DOA-PQ program. The existing classical address families remain supported. Recovery of keys and discovery of live outputs are distinct from safe spendability: at least one bound, secure and authorized path must remain available.
 - One original seed or its actual BIP32 master xprv restores the same PQ keys and live outputs; legacy tracks retain their own discovery limits.
-- Target node change: one native PQ verification branch, one flag, one activation height, digest/checker and precomputation plumbing, cache and policy/mempool integration, one active vendored verifier; exact patch scope subject to testing. No change to block headers, pruning or MuHash. The Core wallet is prepared as a PQ wallet in a separate track (Section 14.3), not by the consensus patches.
-- Cost: 8 extra bytes per output relative to a 32-byte PQ program. A spend carries about 7.9 KB of witness data (8,507 WU for a one-input/two-PQ-output payment, about 15 times a P2WPKH payment, 470 such payments per 4M WU block; arithmetic, not measured). §19.8 lists the consequences of the suite decision.
+- Target node change: one native PQ verification branch, one flag, one activation height, digest/checker and precomputation plumbing, cache and policy/mempool integration, two vendored verifiers with one authorized at a given height; exact patch scope subject to testing. No change to block headers, pruning or MuHash. The Core wallet is prepared as a PQ wallet in a separate track (Section 14.3), not by the consensus patches.
+- Cost: 40-byte program, unchanged from the existing DOA-PQ layout. Primary witness 3,772 bytes; standby witness 7,926 bytes including serialization.
 - Strategy: everyday payments stay on `be1q` (cheap); the PQ rule is activated in parallel ahead of any threat; long-term holdings may use `be1z` already; wallets move to `be1z` when the owner raises the threat level (Section 5.2). The activation height is the single switch of the consensus rule; changes that are safe without the rule (payment refusal, explorer recognition, pool and wallet code) are deployed early and are active from the first day (Section 15).
 - Status: research specification. The Core wallet guard (stage CW-0) and the `ispq` field of `validateaddress`, `getaddressinfo` and `decodescript` are implemented on the `DOAPQ` branch of `elektron-net` (commits `b59da3b`, `6094aa8`, regtest option `-testpqactivationheight`, unit tests in `src/wallet/test/spend_tests.cpp`, guideline `doc-elektron/guideline-pq-address-guard.md`). Nothing else is implemented, measured or audited.
 
@@ -29,7 +27,7 @@
 Part C (§11–§18) and the failure-analysis contract (§8.1) defines the concrete regtest interface, implementation sequence, test matrix and release manifest. Where a prototype detail in Part C is more specific than Parts A/B, Part C governs the isolated prototype only. No prototype constants are mainnet commitments.
 
 1. AI-1: reproduce source facts, document master-xpub exposure assumptions and inventory live witness programs; confirm local export and root availability.
-2. AI-3: build isolated C1 and R64-40-T regtest prototypes using root profile X only, with SLH-DSA-SHA2-128s as the favored arm and ML-DSA-44 as the efficiency arm, both kept in the prototype; add SHAKE-128s and SHA2-128f benchmarks, and research-only candidates per §19. No mainnet changes.
+2. AI-3: build isolated C1 and R64-40-T regtest prototypes using root profile X only, with ML-DSA-44 primary and SLH-DSA-SHA2-128s standby, both kept in the prototype; add SHAKE-128s and SHA2-128f benchmarks, and research-only candidates per §19. No mainnet changes.
 3. AI-2: review root assumptions, digest, commitment and recovery invariant; freeze test vectors with AI-3.
 4. AI-4/AI-5: run pruning/recovery and adversarial workload tests; compare locator allocations on identical desktop and mobile hardware; report raw results.
 5. AI-6: independently reproduce results and challenge claims. Owner freezes layout at G1; activation only after G0–G3.
@@ -50,13 +48,15 @@ Use existing Bech32m encoding and a 40-byte witness program under an unused witn
 |---|---|---|
 | Identifier | 48 bits (6 bytes) | random, derived from the seed |
 | Recognition tag | 16 bits (2 bytes) | HMAC-SHA256 filter for recovery |
-| Commitment | 256 bits (32 bytes) | tagged SHA-256 hash of the public key |
+| Commitment | 256 bits (32 bytes) | ordered Merkle root of both suite-specific public-key commitments |
 
 Locator (first 8 bytes): identifier plus tag. Total: 8 + 32 = 40 bytes.
 
 ## 2. PQ baseline and SEC
 
-SLH-DSA-SHA2-128s (FIPS 205) is the favored suite (owner preference, v2.2) and the default planning assumption: 32-byte public key, 7,856-byte signature, 48-byte deterministic key-generation seed (SK.seed, SK.prf, PK.seed), stateless, NIST category 1; its security rests on SHA-256 only. ML-DSA-44 (FIPS 204; 1,312-byte public key, 2,420-byte signature, 32-byte seed) remains the efficiency reference and an open alternative. §19 keeps the comparison. ML-specific examples in Parts A to C are normative only for the ML arm; for the favored suite use the SLH parameters of §19. Do not invent signature primitives or alter standard key generation.
+ML-DSA-44 is the initial primary and SLH-DSA-SHA2-128s is the precommitted standby, subject to G0-G3 approval. Both are stateless. The initial activation is expected no earlier than height 1,000,000; this is a planning assumption, not a consensus constant. All full nodes, including Android/ARM64 mobile full nodes, retain mandatory pruning at 197,280 blocks. No additional permanent UTXO bytes, index or per-output consensus metadata are introduced relative to the existing 40-byte DOA-PQ program. The existing classical address families remain supported. Recovery of keys and discovery of live outputs are distinct from safe spendability: at least one bound, secure and authorized path must remain available.
+
+ML-DSA-44 (FIPS 204, category 2) and SLH-DSA-SHA2-128s (FIPS 205, category 1) use 32-byte and 48-byte deterministic key-generation inputs respectively.
 
 SEC means the deterministic secret key derivation layer. It is not a new cryptographic primitive. The seed, master private key and derived secret key material are secret; the derivation specification and network constants are public.
 
@@ -99,9 +99,7 @@ i = 48 uniformly random bits from a CSPRNG (never a counter)
 I = U48BE(i)
 T = first16bits(HMAC-SHA256(K_tag, "DOA-R64" || I))
 L = I || T                                                                   # 8 bytes, not encrypted
-SEC = HKDF-Expand(PRK, "ElektronNet/DOA-PQ/v2/key" || U64BE(i), 32)
-(pk, sk) = ML-DSA-44.KeyGen_from_seed(SEC)
-D = TaggedHash("ElektronNet/DOA-PQ/R64-40-T/commit", genesis_hash || L || pk)    # full 32 bytes
+D = DualRoot(PRK, g, L)                                                      # Section 12
 C = L || D                                                                   # 40 bytes
 scriptPubKey = OP_2 PUSH40 C                                                 # 42-byte script
 ```
@@ -116,8 +114,7 @@ for each distinct active v2 program C of length 40 in a consistent UTXO-set view
     I, T = split(L, 6, 2)
     if T != first16bits(HMAC-SHA256(K_tag, "DOA-R64" || I)): continue
     i = decode_U48BE(I)
-    pk, sk = KeyGen_from_seed(SEC(i))
-    if D != TaggedHash(commit_tag, genesis_hash || L || pk): continue
+    if D != DualRoot(PRK, g, L): continue
     record all live outpoints with C and derived key i
 ```
 
@@ -170,14 +167,14 @@ Inherited source-reading facts, not independently verified: `wallet/wallet.cpp:3
 
 **Condition.** Every PQ output that a wallet created under this specification MUST be recoverable from the wallet's seed alone, or from its master private key alone, given the current UTXO set of the wallet's own node. No counter, issuance record, exposure record or history is needed.
 
-**Definitions.** S is the current UTXO set at a recorded tip. For a v2 program C of length 40 let (L, D) = split(C, 8, 32) and (I, T) = split(L, 6, 2). Own(R, C) holds iff T = first16bits(HMAC-SHA256(K_tag(R), "DOA-R64" || I)) and D = TaggedHash(commit_tag, g || L || pk(SEC(I))). Recover(R, S) is the set of outpoints o in S with Own(R, program(o)).
+**Definitions.** S is the current UTXO set at a recorded tip. For a v2 program C of length 40 let (L, D) = split(C, 8, 32) and (I, T) = split(L, 6, 2). Own(R, C) holds iff T = first16bits(HMAC-SHA256(K_tag(R), "DOA-R64" || I)) and D = DualRoot(PRK, g, L). Recover(R, S) is the set of outpoints o in S with Own(R, program(o)).
 
 **Invariant.** Every output in S that was created by the wallet procedure of Section 3.2 under R is in Recover(R, S) (no false negatives). For an independently random foreign locator, the tag test passes with probability 2^-16 and the hash check is a full 256-bit match, so a random false positive triggers a candidate check, which must pass the full commitment comparison. Under the stated hash and key-generation assumptions, a false match is negligible, not mathematically impossible. Deduplicate key generation by identifier.
 
 **Procedure.**
 1. Derive R from the master key (Section 2), then PRK and K_tag from R.
 2. The wallet obtains a complete, consistent local export of eligible programs and outpoints from S, and performs the tag test locally.
-3. For each candidate the wallet derives SEC(I), the key pair and the hash part, and keeps the matches.
+3. For each candidate the wallet derives SEC(I), both key pairs and the Merkle root, and keeps the matches.
 4. The wallet records outpoints, keys and amounts and sets the exposure state to UNKNOWN.
 
 **Node interface: local export first; optional non-consensus RPC `exportpqprograms`.**
@@ -187,7 +184,7 @@ Inherited source-reading facts, not independently verified: `wallet/wallet.cpp:3
 - Wallet-side deduplication and tag checking precede key generation. Do not log secret material. Exports contain public but potentially sensitive financial data; restrict filesystem and RPC access.
 - Remote providers may omit outputs; completeness is conditional on a complete authentic chainstate, not guaranteed by RPC transport.
 
-**Single leaf key.** Given only SEC (the private key of one address), the wallet computes pk and tests every v2 program of length 40 by D = TaggedHash(commit_tag, g || L || pk), at one hash per program. No recognition key and no identifier are needed.
+**Single leaf key.** Spending with an imported active leaf key also requires the matching sibling hash. Full seed or master-xprv recovery reconstructs both leaves without additional backups.
 
 **Equivalence.** The seed and the master private key of one wallet give the same R, the same PRK, the same key set and the same recovered outputs.
 
@@ -199,19 +196,8 @@ Inherited source-reading facts, not independently verified: `wallet/wallet.cpp:3
 
 For the selected arm, implement exactly one version/length-specific branch; the pseudocode below is R64-40-T, not a deployed specification.
 
-```text
-if witness_version == selected_version and program.size == 40 and not is_p2sh and F_PQ in flags:    # 32 for C1 and R64
-    require empty native scriptSig and exactly two witness items
-    pk, sig = witness
-    require len(pk)==1312 and len(sig)==2420
-    L, D = split(program, 8, 32)    # split(program, 8, 24) for R64
-    require D == TaggedHash(commit_tag, genesis_hash || L || pk)    # first24bytes(...) for R64
-    m = reviewed_ALL_digest(tx, input_index, all_prevouts)
-    require ML_DSA_44.Verify(pk, m, sig, fixed_context)
-    return true
-else:
-    apply existing rules
-```
+The native v2 branch uses the strict three-item verification procedure of Section 13.
+
 
 C1 instead verifies the full 32-byte tagged hash. No locator tag, KDF or history is checked by nodes. The signature must commit to every input outpoint, amount, script, sequence, output, version and locktime (including locator via the previous script). Review reuse of the existing Taproot key-path ALL/default digest and readiness/cache semantics before freezing. No arbitrary sighash modes in first release. Exact strict parsing, deterministic error behavior and library API/domain separation must be reviewed. The network identifier must be available deterministically to the verifier without adding chain-state dependencies; a frozen per-network domain constant may be used if needed.
 
@@ -241,8 +227,8 @@ V2(tx, i, prevouts, W, flags) =
     existing native witness checks             if F_PQ is not in flags      # no PQ authorization yet
     otherwise:
         scriptSig(i) is empty
-        and |W| = 2 and |W[0]| = selected_suite.pk_size and |W[1]| = selected_suite.sig_size
-        and D = TaggedHash(selected_suite.commit_tag, g || L || W[0])
+        and |W| = 3 and |W[0]| = selected_suite.pk_size and |W[1]| = selected_suite.sig_size and |W[2]| = 32
+        and D = ReconstructRoot(selected_suite, g, L, W[0], W[2])
         and selected_suite.Verify(W[0], m, W[1], ctx)
     where m = PQDigest(tx, i, prevouts)                                     # §13: tagged outer hash of BIP341 digest
 ```
@@ -282,14 +268,14 @@ The coin type change of v4.0.4 is the precedent (`doc-elektron/CHANGELOG-slip44-
 | B | descriptors at coin type 1370' (default since v4.0.4) | same address types | unchanged |
 | C | PQ family: R derived from the master key (Section 2), locator recovery (Section 3.6) | `be1z...` addresses (T2: witness v2, Bech32m, 40-byte program) | new; available from activation |
 
-The prefix `be` is the mainnet Bech32 prefix named in the coin type changelog; `z` is the symbol of witness version 2 in the Bech32 alphabet.
+The prefix `be` is the mainnet Bech32 prefix named in the coin type changelog (the test networks use `tbe` for Testnet, Testnet4 and Signet and `rbe` for regtest, so that their addresses do not collide with Bitcoin's `tb` and `bcrt`); `z` is the symbol of witness version 2 in the Bech32 alphabet.
 
 1. **Co-existence until further notice.** There is no sunset date, no forced sweep, no automatic fund movement and no change to any existing address format or output. Old and new addresses are issued and accepted side by side.
 2. **One seed supports all tracks (legacy discovery limits remain).** Seed-based recovery MUST scan A, B and C: A and B by descriptor scanning as defined today, C by the recovery of Section 3.6. This extends the existing MUST for 0' and 1370' (`doc-elektron/guideline-wallet-integration.md`, Section 3.1), which has to be amended accordingly.
 3. **Forward-only.** The PQ track is added to an existing wallet without touching tracks A and B, in the manner of `contrib/wallettools/migrate-cointype.py`: it obtains the master through a reviewed local secret-handling interface, adds the new family, moves no funds and is idempotent. For wallets created by the node the private `listdescriptors` export returns the master key (Section 2); do not assume this for imported descriptors, which can contain derived account keys, hardware-backed keys or no private key. If the master is unavailable, use the original seed/master import in an isolated signer; never substitute an account xprv silently. The PQ tool uses existing RPCs and local export, with the optional stateless export RPC of Section 3.6 only if needed.
 4. **Migration is explicit.** Moving funds from track A or B to track C is a separate user action, an ordinary payment to a T2 address (Section 4.1, rule 5). No tool moves funds on its own.
 5. **Default type.** At activation PQ addresses become available and the default stays Bech32 (`be1q`) until the owner raises the threat level of Section 5.2. Whether new wallets default to track C is a separate owner decision, taken after ecosystem readiness, as the 1370' decision was.
-6. **Networks.** Testnet and regtest keep their own prefixes (`tb`, `bcrt`) and coin type 1'. All PQ derivation uses the genesis hash of the network as salt, so no key material is shared between networks.
+6. **Networks.** Testnet and regtest have their own Bech32 prefixes (`tbe`, `rbe`) and keep coin type 1'. All PQ derivation uses the genesis hash of the network as salt, so no key material is shared between networks.
 7. **Other wallets.** Wallet vendors, including wallets with their own seed scheme such as `elektron-net-electrum` and the mobile wallet with its own node, MUST implement the three-track recovery. AI-1 confirms each wallet's access to its master key.
 
 ### 4.3 Terminology and wallet conformance
@@ -335,7 +321,7 @@ Pruning can remove chain-based evidence of earlier disclosure from the local nod
 
 Goal: very safe, yet cheap transactions. The PQ rule is activated early and runs in parallel with the existing Bech32 outputs; everyday payments stay on `be1q` until a threat level rises. Activation must come before any threat, because the proposed lead time (one checkpoint interval of 197,280 blocks, plus development and testing) may exceed the available warning. This is a proposed rollout interval, not a cryptographic requirement; G2 must justify it or obtain explicit approval for an alternative before release.
 
-**Cost profile** (arithmetic, not measured). Receiving to `be1z` is cheap: a 42-byte script instead of 22 bytes. The expensive part, about 7.9 KB of witness for the favored SLH-DSA-SHA2-128s suite (3.7 KB for the ML arm), is paid once, when a PQ output is spent. A one-input/one-output migration from P2WPKH to PQ costs approximately 518 WU (assuming a 72-byte ECDSA signature including sighash byte and a 33-byte public key). This gives a theoretical ceiling of about 7,722 transactions per 4M WU block before overhead; real migration capacity depends on input counts, fees, competing traffic, miner policy and relay.
+**Cost profile** (arithmetic, not measured). Receiving to `be1z` is cheap: a 42-byte script instead of 22 bytes. The expensive part, about 7.9 KB of witness for the standby SLH-DSA-SHA2-128s suite (3.7 KB for the ML arm), is paid once, when a PQ output is spent. A one-input/one-output migration from P2WPKH to PQ costs approximately 518 WU (assuming a 72-byte ECDSA signature including sighash byte and a 33-byte public key). This gives a theoretical ceiling of about 7,722 transactions per 4M WU block before overhead; real migration capacity depends on input counts, fees, competing traffic, miner policy and relay.
 
 **Usage profiles.**
 - Everyday money: `be1q`, single-use addresses, no Taproot, spend all outputs of a key together, change to a fresh address.
@@ -353,37 +339,26 @@ Goal: very safe, yet cheap transactions. The PQ rule is activated early and runs
 
 **Limits of the strategy.** Waiting for a practical break risks a migration race. Classical authorization remains necessary until a legacy migration confirms. Long-term holdings SHOULD use enforced PQ outputs early, subject to the root and suite assumptions. A concealed public key may buy time after a key-dependent break of the active suite, but migration reveals it; a sufficiently fast forgery can race that migration. Do not describe confirmation depth, private relay or pruning as a guaranteed remedy. If the active suite itself is threatened, stop recommending new receipts under that suite as a remedy and follow §16.
 
-**Suite choice.** Owner preference (v2.2): SLH-DSA-SHA2-128s is favored, following the project's long-term hash-based direction. Other candidates of §19 remain open alternatives. G1 decides against the security floor and the pre-registered budgets of §17.1; if the favored suite fails them, the owner chooses explicitly among the alternatives, never silently. SHRINCS and other hash-based schemes are research candidates for a later, separately reviewed witness version. No parallel active PQ rule, dual lock or automatic fallback is in scope. After activation a replacement requires separately reviewed and enforced witness semantics and voluntary migration. Keep classical payments as an explicit risk trade-off, not a PQ claim.
+**Suite choice.** ML-DSA-44 primary and SLH-DSA-SHA2-128s standby, subject to G0-G3.
 
 **Monitoring sources** (the team watches them; none is a trigger on its own, and social media posts are not triggers). Consult the Cryptography Incident Review Group (cirg.org) for dated primary statements; its status must be rechecked at decision time. Further sources: NIST PQC announcements, IACR ePrint, publications of Google Quantum AI. Primary sources only.
 
 ## 6. Resource budget and gates
 
-For the ML-DSA benchmark arm (the favored SLH-DSA suite is quantified in §19.2 and §19.8) the witness is 1 + (3+1312) + (3+2420) = 3739 bytes; input base 164 WU; total 3903 WU. One input/two 34-byte-script outputs (C1, R64): 4289 WU including marker/flag; theoretical 932 transactions per 4M WU block before overhead, about 15.5/s at mean 60 seconds. With two 42-byte-script outputs (R64-40-T): 4353 WU, 918 per block (Section 6.1). The witness is identical for ML-based locator arms; other suites differ as quantified in §19. CPU, memory, actual capacity, fee and mobile timings are unmeasured. witness sigop accounting returns zero for versions other than 0 (`interpreter.cpp:~2132`, source reading); weight is not a demonstrated sufficient CPU/DoS bound. Measure worst valid/invalid blocks, cache and relay; introduce a separately reviewed verification budget only if necessary. No header changes.
+Primary witness is 3,772 bytes and standby witness is 7,926 bytes. For one input and two PQ outputs the weights are 4,386 and 8,540 WU respectively. Measure adversarial verification, recovery and relay costs before activation.
 
 ### 6.1 Chain data growth of the 40-byte program
 
-Arithmetic from serialized sizes, not measured. The R64-40 layout adds 8 bytes to each PQ output script (34 to 42 bytes). The ML-DSA benchmark witness (3,739 bytes per input) dominates its growth; for the favored SLH suite the witness is 7,893 bytes (§19.2, §19.8).
+The 40-byte program and 42-byte script remain unchanged in size. The second commitment adds zero permanent bytes per output, including snapshots and MuHash serialization. Relative to P2WPKH the script is 20 bytes larger, and relative to a 32-byte witness program it is 8 bytes larger. Total UTXO count may still grow with usage.
 
-| One PQ transaction (1 input, 2 outputs) | C1 / R64 (34-byte script) | R64-40 (42-byte script) | Difference |
-|---|---:|---:|---:|
-| Serialized size | 3,878 bytes | 3,894 bytes | +16 bytes (+0.41 %) |
-| Weight | 4,289 WU | 4,353 WU | +64 WU (+1.5 %) |
-| Transactions per 4,000,000 WU block | 932 | 918 | about -1.5 % |
+| One input, two PQ outputs | Primary | Standby |
+|---|---:|---:|
+| Serialized transaction | 3,927 B | 8,081 B |
+| Weight | 4,386 WU | 8,540 WU |
+| Transactions per 4M WU (before overhead) | 911 | 468 |
+| 137-day retention at 1,000 transactions/day | 538 MB | 1,107 MB |
 
-Block data inside the 137-day retention window (illustrative usage, not a forecast for Elektron Net):
-
-| PQ transactions per day | C1 / R64 window | R64-40 window | Extra for R64-40 |
-|---:|---:|---:|---:|
-| 1,000 | 531 MB | 533 MB | 2.2 MB |
-| 10,000 | 5.31 GB | 5.33 GB | 21.9 MB |
-| 100,000 | 53.1 GB | 53.3 GB | 219 MB |
-
-The unchanged 4M WU limit bounds serialized block payload to about 4 MB per block (about 789 GB for exactly 197,280 blocks). This is not a disk-usage ceiling: file-granularity pruning, undo, snapshots, headers, chainstate and other overhead are additional.
-
-UTXO set and snapshots: each unspent R64-40-T output adds 8 bytes to the raw script and MuHash serialization; an approximately 8-byte increase in chainstate and snapshot entries is expected but must be measured against actual compression and encoding. Per million PQ outputs that is 8 MB (80 MB per ten million, 800 MB per hundred million). Legacy outputs are unaffected, so growth is proportional to PQ adoption. A first-order estimate of the incremental raw script cost relative to 32-byte PQ programs is the coin count reported by `dumptxoutset` (`coins_written`, `rpc/blockchain.cpp:3070-3125`) multiplied by 8 bytes, if every coin were converted. This is not the total storage cost of migration from legacy scripts.
-
-Over the life of one output the extra 8 bytes are about 0.2 percent of the 3,739 witness bytes spent when it is later used. The address string is 12 data characters longer (64 instead of 52); this is display only and not chain data.
+Mandatory pruning removes old block bodies, not live UTXOs. The existing block weight limit and pruning depth remain unchanged. Disk overhead and actual compression require measurement.
 
 ### 6.2 Parallel operation with existing Bech32 (witness v0)
 
@@ -398,7 +373,7 @@ PQ outputs and existing outputs coexist; no migration is forced. The normative s
 ### 6.3 Gates
 
 - G0: exercise actual protocol pruning (do not manually delete active database files), verify physical absence of old block/undo bodies beyond depth, no archives; old UTXO spend and seed-only recovery, snapshot bootstrap with missing bodies, reorg and offline return. Existing bootstrap trust failures are reported, not bypassed. Run accelerated regtest and production-depth boundary tests.
-- G1: select exactly one initial suite under §19 with explicit owner approval; SLH-DSA-SHA2-128s is the favored default, alternatives stay open, current threat assessment, security floor, program length (40 bytes preferred), locator allocation, root assumptions, path, domains, digest, library, resource and recovery budgets, exact encoding and version before funding. Reject unsafe or unmeasured candidates; do not activate until all gates pass.
+- G1: freeze both suite adapters, ordered commitment, locator allocation, height schedule semantics and test vectors after security and resource review.
 - G2: live inventory (witness versions 2 to 16 and the legacy exposure inventory of Section 5.1), activation safety, miner readiness criterion, old/new nodes, policy, snapshot parity, existing output handling, migration and cross-repo interoperability.
 - G3: cross-architecture KATs, fuzzing, adversarial CPU/memory, wallet discovery and migration, local export/recovery on adversarial UTXO sets, mempool, script-cache and reorg behavior across the activation boundary (policy flag active from release, consensus flag from H_act), fees, bandwidth; independent review. No mainnet until all applicable gates pass.
 
@@ -421,7 +396,7 @@ Retain MuHash, snapshots and mandatory pruning. Established nodes benefit from l
 Iron Gate is the existing proposed DOA-PQ ownership predicate, not a new primitive, flag, transaction or additional consensus layer. For an activated native witness-v2 40-byte output with program `L || D`, authorization requires BOTH:
 
 ```text
-D == TH(commit_tag, g || L || pk)
+D == ReconstructRoot(selected_suite, g, L, pk, sibling)
 AND selected_suite.Verify(pk, PQDigest(tx, input_index, all_prevouts), sig, ctx)
 ```
 
@@ -480,7 +455,7 @@ Specific recovery fixtures: fund identifiers 0, 2001, 2^32+1 and 2^48-1 for R64-
 - Elektron Net source: https://github.com/kutlusoy/elektron-net/tree/596278b
 - Project inputs: DOA-PQ v1.0 revised, subsequent owner/reviewer discussion (November 27, 2026).
 
-**Decision:** implement isolated ML-DSA-44 and SLH-DSA-SHA2-128s reference arms, benchmark alternatives under §19, and freeze one suite and locator allocation only at G1. No mainnet semantics committed. Truncated commitments remain research only.
+**Decision:** implement the paired commitment and height-selected verifier on regtest; freeze the byte contract at G1.
 
 
 ## Inherited decisions and v2.0 decision record
@@ -502,7 +477,7 @@ Direct derivation from original seed bytes before BIP32 may avoid dependence on 
 
 ## 11. Scope, ownership and configuration
 
-This is a concrete prototype contract, not an activated consensus specification. Implement R64-40-T on isolated SLH-DSA-SHA2-128s (favored) and ML-DSA-44 regtest chains; §19 adds candidate adapters. Exactly one suite is selected at G1, with only its verifier active in production. No automatic negotiation or fallback. A second live witness version requires separate review and activation. C1 is a baseline; 52/12 and 64/0 are measurement arms. Do not deploy multiple experimental layouts under one mainnet witness version.
+This is a concrete prototype contract, not an activated consensus specification. Both bound suites must be tested on regtest.
 
 | Item | Regtest proposal | Mainnet status |
 |---|---|---|
@@ -514,7 +489,7 @@ This is a concrete prototype contract, not an activated consensus specification.
 | PQ purpose index | 13700 (unhardened numeric value before setting hardened bit) | provisional, collision review and freeze required |
 | coin type | 1 on test chains, 1370 mainnet | confirm network constants |
 | ML suite | ML-DSA-44, pure mode | open alternative, efficiency reference |
-| SLH suite | SLH-DSA-SHA2-128s, pure mode | favored, decided at G1 |
+| SLH suite | SLH-DSA-SHA2-128s, pure mode | standby, subject to G1 |
 | activation | regtest-only configurable height, default disabled | explicit height after G0–G3, published in the release that carries the code |
 
 No new header, coinbase, attestation, MuHash, pruning, mining, P2P or descriptor database changes, and no Core wallet changes in this prototype (the Core wallet integration is a separate track, Section 14.3). MRI is not a feature of v1. No root secrecy guarantee beyond documented assumptions. No Secret Map, forced migration, special validators, extra password, or permanent recovery index. The optional public-only export RPC is separately scoped. The target patch is small; correctness overrides a fixed line-count estimate.
@@ -536,16 +511,20 @@ AI-1 owns P0; AI-3 P1–P4; AI-2 reviews crypto/digest; AI-4/5 execute P5 and be
 
 All labels are literal ASCII with no terminating NUL. Concatenation is byte concatenation. `U48BE`, `U64BE` are unsigned fixed-width big-endian; transaction serialization follows existing wire encoding. Define `g` as the 32 bytes obtained by hex-decoding the canonical RPC genesis hash string (display order), not a host-memory uint256 representation. Verify with fixtures. This is a proposed byte-order choice, frozen only at G1. `TH(t,x) = SHA256(SHA256(ASCII(t)) || SHA256(ASCII(t)) || x)`.
 
-For the ML 48/16 prototype use the exact labels in §2–3; `k` is the 32-byte big-endian scalar of the hardened BIP32 child, not its chain code or serialized xprv. CKDpriv uses standard BIP32; if a fixed child is invalid, return an explicit derivation failure, never silently change the path. Same original seed format and credentials must recreate the actual master xprv. Validate master depth, private scalar and chain code; never replace a master with an account key. No promise of raw mnemonic equivalence across different wallet seed schemes.
+The proposed byte contract uses the existing root X, PRK, locator L and recognition tag. TH is the tagged SHA-256 function defined in Section 12. The two leaf seeds use independent HKDF domains, with the full locator and network identifier included. The following labels are proposed for G1 review and cross-platform vectors.
 
-```
-L = U48BE(i) || first_2_bytes(HMAC_SHA256(K_tag, ASCII("DOA-R64") || U48BE(i)))
-D = TH("ElektronNet/DOA-PQ/R64-40-T/commit", g || L || pk)
+```text
+seed_M = HKDF-Expand(PRK, "ElektronNet/DOA-PQ/v2/primary" || g || L, 32)
+seed_S = HKDF-Expand(PRK, "ElektronNet/DOA-PQ/v2/standby" || g || L, 48)
+pk_M, sk_M = ML-DSA-44.KeyGen_from_seed(seed_M)
+pk_S, sk_S = SLH-DSA-SHA2-128s.KeyGen_from_seed(seed_S)
+A = TH("ElektronNet/DOA-PQ/v2/leaf/ML-DSA-44", g || L || pk_M)
+B = TH("ElektronNet/DOA-PQ/v2/leaf/SLH-DSA-SHA2-128s", g || L || pk_S)
+D = TH("ElektronNet/DOA-PQ/v2/branch", A || B)
 program = L || D
-script = 0x52 || 0x28 || program
 ```
 
-SLH prototype: same locator packing, different labels: replace `/v2/key` and `/v2/recognition` with `/v2/slh-sha2-128s/key` and `/v2/slh-sha2-128s/recognition`; replace `DOA-R64` with `DOA-R64-SLH`; commitment label `ElektronNet/DOA-PQ/R64-40-T/slh-sha2-128s/commit`. Expand the leaf KDF to 48 bytes and split into three 16-byte values in order `SK.seed`, `SK.prf`, `PK.seed`; invoke standardized SLH key generation with those seed inputs. No legacy Dilithium/SPHINCS+ encodings substituted for FIPS encodings. For the experimental allocations append a unique ASCII layout suffix to every suite-specific key, recognition, recognition-message and commitment domain and record exact labels in the arm manifest. C1 uses an isolated domain and no locator; benchmark only.
+The tree is ordered, not sorted. The active suite is determined solely by the consensus height schedule, never by wallet preference or witness negotiation. The witness contains exactly three items: public key, signature and 32-byte sibling hash. The verifier reconstructs A || B in the fixed order using the active suite's leaf domain, checks D, and verifies the active signature over the suite-separated transaction digest. No inactive signature is accepted. A standby switch requires reviewed consensus coordination; enabling a formerly invalid path is a relaxation relative to nodes enforcing the previous rule and must not be described as a soft fork. Both paths and the switch semantics must be specified before funding. Future suites require a separate EIP and authorized rotation to a newly committed output; generation identification and coexistence must be specified before deployment, without reinterpreting existing commitments. No automatic migration or fallback. Reorgs must restore the correct height-dependent rule and invalidate affected validation caches and mempool entries.
 
 | Suite | Leaf seed input | Public key | Signature | Secret key encoding |
 |---|---:|---:|---:|---:|
@@ -574,11 +553,12 @@ VerifyPQ(program, witness, tx_context, flags, is_p2sh):
     if not flags.contains(F_PQ):
         return EXISTING_RULES
     require native witness scriptSig constraints
-    require witness.size == 2
+    require witness.size == 3
+    require witness[2].size == 32
     require witness[0].size == suite.pk_size
     require witness[1].size == suite.sig_size
     L, D = program[0:8], program[8:40]
-    require D == TH(suite.commit_tag, g || L || witness[0])
+    require D == ReconstructRoot(suite, g, L, witness[0], witness[2])
     require tx_context.has_all_prevouts_and_valid_input_index
     m = PQDigest(tx_context)
     require suite.Verify(witness[0], m, witness[1], fixed_context)
@@ -589,7 +569,7 @@ Use a separate named flag selected from an unused bit after source inventory; ne
 
 ### 13.1 Cost accounting and caches
 
-ML witness = 3,739 bytes, SLH witness = 7,893 bytes. For 1 input and 2 PQ outputs, stripped tx size = 153 bytes, plus 2 marker/flag bytes and witness; total weight ML = 4,353 WU, SLH = 8,507 WU; SLH serialized size = 8,048 bytes. The theoretical ceilings are 918 and 470 such transactions per 4M WU block before block overhead. No measured throughput implied. Verify exact serialized fixtures. Test worst-case many-input blocks (not only 1-in/2-out payments), bad signatures with correct commitments, valid signatures, warm/cold caches and concurrent requests. Existing v2 sigop accounting may be zero; if weight alone is insufficient, propose a bounded per-verification consensus cost with independent review, not an unannounced policy-only fix. Benchmark before selecting limits.
+ML witness = 3,772 bytes, SLH witness = 7,926 bytes. One input and two PQ outputs weigh 4,386 and 8,540 WU respectively. Verification budgets must cover both suites.
 
 Script execution caches MUST distinguish active flags; any signature cache for PQ MUST distinguish suite, digest, key and signature, or be disabled initially. Test positive cache entries from preactivation against postactivation invalid spends. No cache sharing between experimental domains. Keep all failures deterministic across CPU architectures and builds. Do not let allocator failures, library exceptions or unsupported CPU features become acceptance paths.
 
@@ -621,8 +601,8 @@ for coin in validated_export:
     L,D = split_program(coin.script)
     i,T = decode_locator(L)
     if !check_tag(i,T): continue
-    pk = cached_or_derive_public_key(i)
-    if D == TH(commit_tag,g||L||pk):
+    root = cached_or_derive_dual_root(i,L)
+    if D == root:
         record(coin.outpoint,coin.amount,coin.height,i,UNKNOWN)
 ```
 
@@ -676,12 +656,12 @@ The level system in §5.2 is advisory, not a consensus variable. Track the affec
 | Affected primitive | Before a practical break | After practical break |
 |---|---|---|
 | secp256k1 only | move exposed legacy first, then remaining legacy; unaffected PQ suite and confidential root required | warn about mempool races, no guaranteed rescue |
-| Active suite only | stop recommending new receipts under that suite; prepare an unaffected replacement; migrate only after enforcement and while old authorization is safe | no active PQ fallback; concealed keys may retain conditional hash protection against key-dependent attacks, but spending reveals them |
+| Active suite only | stop recommending new receipts under that suite; prepare an unaffected replacement; migrate only after enforcement and while old authorization is safe | activate the bound standby only through reviewed consensus coordination; concealed keys may retain conditional hash protection against key-dependent attacks, but spending reveals them |
 | Inactive candidate only | reassess candidate; no direct effect on active ownership if its assumptions remain safe | do not activate compromised candidate |
 | SHA-256/HMAC or root compromise | assess commitment, KDF, PoW and snapshot dependencies separately; fresh independent root for root-only compromise | no generic PQ migration guarantee |
 | N4 universal witness solver | no claimed defense | no claimed defense |
 
-A tested but inactive alternative suite is engineering readiness, not instant usable protection. No second live rule is in the v2.1 initial scope. A later replacement rule requires separate owner approval, inventory, reviewed activation and migration evidence. Keep suite code reproducible and tested so an emergency proposal is not written from scratch. Existing commitments cannot change suite semantics in place.
+The bound standby is usable only after its reviewed height-based activation. Replacement with a previously unbound suite requires authorized UTXO rotation. No safe spendability guarantee exists if both bound paths fail.
 
 Migration simulation inputs: actual legacy UTXO inventory by count/value/type; eligible inputs per wallet; fee pressure; output consolidation choices; block competition; relay coverage; miner adoption; offline users; public-key exposure; activation confidence; 1/10/100% adoption scenarios. Report time to migrate by both value and count and unserved value at each scenario. Calculate block budget from serialized transactions, not nominal TPS. Account for change outputs, batching and repeated keys. A migration cannot undo past master compromise; user-controlled fresh X wallets remain the only supported independent-root remedy. Do not wait for demonstrated practical forgery to recommend migration of long-term holdings.
 
@@ -734,20 +714,21 @@ AI-assisted cryptanalysis is a reason to maintain reproducible alternatives and 
 
 | Suite | Assumption family | Status | Role |
 |---|---|---|---|
-| ML-DSA-44 | Module lattices | FIPS 204, category 2 | Required efficiency reference and open alternative |
-| SLH-DSA-SHA2-128s | Hash based | FIPS 205, category 1 | Favored (owner preference, v2.2), open to alternatives |
+| ML-DSA-44 | Module lattices | FIPS 204, category 2 | Initial primary |
+| SLH-DSA-SHA2-128s | Hash based | FIPS 205, category 1 | Precommitted standby |
 | SLH-DSA-SHAKE-128s | Hash based | FIPS 205, category 1 | Required microbenchmark; alternate hash instantiation, not full-system SHA-256 independence |
 | SLH-DSA-SHA2-128f | Hash based | FIPS 205, category 1 | Required microbenchmark for faster signing/key generation trade-off |
 | SLH-DSA-SHA2-192s | Hash based | FIPS 205, category 3 | Higher-margin optional comparison |
 | SHRINCS | Hash based, semi-stateful | Draft, targets category 1 | Research only; no production eligibility without independent review and state-safety evidence |
+| SHRINCS+ (challenge candidate) | Hash based, stateless by challenge design | Research challenge, not a standard; reported signature of 2,871 B is not independently verified | Research comparator only, see [`eip-0002-shrincs-plus-research-note.md`](eip-0002-shrincs-plus-research-note.md) |
 | Falcon-512 (padded/max-size reference) | NTRU lattices | FN-DSA standardization in development in consulted sources | Research control, not a non-lattice fallback |
 | Limited-use SLH-DSA | Hash based | SP 800-230 initial public draft | Watchlist; strict signing budget requires separate proof and policy |
 
 NIST categories are not interchangeable numeric quantum bit counts. A larger parameter set does not automatically repair a structural attack. ML-KEM is a KEM, not a signature replacement. Additional signature families in NIST's ongoing process are watchlist items, not delivery dependencies [R7]. HAWK withdrawal following disclosed AI-assisted cryptanalysis is a concrete example of why candidates must be re-evaluated, not evidence that all lattices have failed.
 
-### 19.2 Byte and throughput comparison
+### 19.2 Single-suite reference sizes and throughput comparison
 
-All arithmetic below uses the unchanged 40-byte program, 153 stripped transaction bytes for one native input and two PQ outputs, two marker/flag bytes, and exactly two witness items. CompactSize length is 1 byte for lengths below 253, 3 bytes for the lengths used here above that boundary. Witness size = 1 + CompactSize(pk_len) + pk_len + CompactSize(sig_len) + sig_len. Weight = 4*153 + 2 + witness size. Capacity = floor(4,000,000/weight), before block overhead, validation limits and competing traffic. SHRINCS and Falcon values are hypothetical integration budgets, not consensus formats or deployed benchmarks.
+The following reference table excludes the 33-byte serialized sibling item. For the proposed paired commitment, add 33 bytes and 33 WU per input; see Section 6.1. All arithmetic below uses the unchanged 40-byte program, 153 stripped transaction bytes for one native input and two PQ outputs, two marker/flag bytes, and exactly two witness items for the single-suite comparator rows below. CompactSize length is 1 byte for lengths below 253, 3 bytes for the lengths used here above that boundary. Witness size = 1 + CompactSize(pk_len) + pk_len + CompactSize(sig_len) + sig_len. Weight = 4*153 + 2 + witness size. Capacity = floor(4,000,000/weight), before block overhead, validation limits and competing traffic. SHRINCS and Falcon values are hypothetical integration budgets, not consensus formats or deployed benchmarks.
 
 | Suite / mode | PK B | Signature B | Witness B | Serialized B | WU | vB | Tx/block | Tx/s at 60 s |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
@@ -786,9 +767,9 @@ Use one compile-time or immutable network manifest binding suite name, library r
 |---|---|
 | 1. Root | Seed or master xprv |
 | 2. Derivation | SEC and locator derived from the root |
-| 3. Candidate arms | SLH-DSA-SHA2-128s (favored) and ML-DSA-44 (efficiency reference) are prototyped on isolated chains; SHRINCS, Falcon and limited-use SLH are research arms |
+| 3. Candidate arms | ML-DSA-44 (primary) and SLH-DSA-SHA2-128s (standby) are prototyped on isolated chains; SHRINCS, Falcon and limited-use SLH are research arms |
 | 4. Gate G1 | Evidence and explicit owner decision; research arms are eligible only after review |
-| 5. Consensus verifier | Exactly one verifier is active |
+| 5. Consensus verifier | Exactly one of the two bound verifiers is active at a given height |
 | 6. Iron Gate | Spend is valid only if the full commitment matches AND the signature verifies |
 
 SHRINCS [R4] uses a compact stateful path and a larger stateless path with a non-standard SLH parameter set. Both authorize the same key; this is OR, not a dual lock. A seed restore does not restore signing state. Never reuse a one-time signing leaf for distinct messages, including fee bumps, aborted signing, parallel devices, backups and reorgs. For research, require stateless-only signing after unknown state; test whether older clones can still misuse the stateful branch. A stateless fallback cannot undo earlier leakage through reuse. The draft's signature budget and deterministic keygen must be pinned and reviewed. Do not claim the 548-byte path in recovery capacity or choose it on size alone. No mandatory persistent signing state may become an additional backup requirement. No production eligibility until independent security review and a safe state-management design compatible with the project's recovery invariant. Limited-use SLH [R6] has a draft 2^24 signing limit per key; single-use addresses do not prove that signing events are bounded after rollback or restore. Keep it research-only pending final specification and a defensible lifetime budget.
@@ -797,7 +778,7 @@ SHRINCS [R4] uses a compact stateful path and a larger stateless path with a non
 
 AI-3 and AI-5 run identical hardware, compiler and message workloads; pin library commits and record CPU feature dispatch, OS, compiler flags, RNG, warmup, sample count, per-operation p50/p95/p99 and maximum, peak RSS, energy and temperature. Use x86-64 desktop and ARM64 Android, including low-end devices. Separate keygen from deterministic recovery keygen, signing and verification. Include valid and invalid signatures with matching commitments; measure full block validation, worst-case many-input blocks, concurrent relay, cold/warm caches, address generation, 10k–10M UTXO scans, 48/16 and 52/12, and actual pruning/restore. Record raw CSV and fixtures. Compare scalar and optimized paths. Do not extrapolate desktop measurements to mobile. Benchmark the two standardized 128s/ML reference arms end-to-end before G1; additional standardized variants first receive microbenchmarks, then full G0–G3 if shortlisted. Research arms do not delay primary delivery.
 
-G1 first excludes candidates with unacceptable cryptanalysis, noncanonical verification, unresolved state/backup risks, failed recovery or resource budgets. Among eligible candidates prefer conservative assumptions and mature review, then measured recovery, block validation, bandwidth and code complexity. Owner pre-registers budgets before runs and records the explicit trade-off; no unsupported 10–20 year guarantee. Owner preference (v2.2): SLH-DSA-SHA2-128s is favored. If it fails the pre-registered budgets or the security floor at G1, the owner decides explicitly among the open alternatives (for example ML-DSA-44) or defers activation; there is no silent substitution. If credible cryptanalysis invalidates the security floor of the selected suite, apply §16. Keep reproducible replacement code offline; it is not an active safety net.
+G1 first excludes candidates with unacceptable cryptanalysis, noncanonical verification, unresolved state/backup risks, failed recovery or resource budgets. Among eligible candidates prefer conservative assumptions and mature review, then measured recovery, block validation, bandwidth and code complexity. Owner pre-registers budgets before runs and records the explicit trade-off; no unsupported 10–20 year guarantee. ML-DSA-44 is the initial primary and SLH-DSA-SHA2-128s the precommitted standby. If either fails the pre-registered budgets or the security floor at G1, the owner decides explicitly among the open alternatives or defers activation; there is no silent substitution. If credible cryptanalysis invalidates the security floor of the selected suite, apply §16. Keep reproducible replacement code offline; it is not an active safety net.
 
 ### 19.6 CCR and operational continuity
 
@@ -813,29 +794,103 @@ A suite change before activation requires no funded-output migration; after acti
 - R6: NIST SP 800-230 initial public draft: https://csrc.nist.gov/pubs/sp/800/230/ipd
 - R7: NIST additional signatures process and HAWK withdrawal update: https://www.nist.gov/news-events/news/2026/05/nine-candidates-advance-third-round-additional-digital-signatures-pqc
 
-### 19.8 Consequences of favoring SLH-DSA-SHA2-128s (v2.2)
+### 19.8 Operational implications
 
-All figures are arithmetic from sizes or external published medians (§19.3), not Elektron Net measurements.
+The primary reduces witness payload by approximately 52.47% relative to the standby. Both keys must be generated during address creation and recovery. The standby therefore remains relevant to mobile recovery performance even when inactive. The 16-bit recognition filter, deduplication and streaming scan remain essential. No historical data is required. Test activation boundaries, reorgs, wrong sibling order, inactive signatures, mixed inputs, recovery after pruning and snapshot bootstrap. No new permanent UTXO storage is required.
 
-- **Spend cost.** Witness 7,893 bytes. One input and two PQ outputs: 8,048 serialized bytes, 8,507 WU, about 15.1 times a P2WPKH payment (562 WU), 470 per 4M WU block (about 7.8 per second at 60 s). Retained block data in the 137-day window is about twice the ML figures of §6.1 (for example about 1.10 GB at 1,000 PQ payments per day, against 0.53 GB). Receiving costs only the 42-byte script. A migration from `be1q` to `be1z` still costs about 518 WU, because the PQ witness is paid only when the new output is spent.
-- **Recovery.** A tagged locator (48/16, or 52/12 if benchmarks favor it) is mandatory. The tag-free arm R64-40-I is not viable with this suite (a tagged layout is required if it is selected): at the published 61.8 ms median key generation, one million candidates take about 17.2 hours and ten million about 7.2 days on one worker. With 48/16 at ten million programs, about 153 candidates cost about 9.5 seconds; with 52/12 about 2,441 candidates cost about 151 seconds.
-- **Signing and address generation.** The published median signing time is 476 ms on a desktop, so wallets must sign off the user-interface thread and mobile signing must be measured against the p95 budget of §17.1. Each new address needs one key generation (about 62 ms published median).
-- **Verification.** The published median is 0.476 ms per signature; a block with 470 such inputs is about 0.22 s on one worker (arithmetic), to be measured against the block budget.
-- **Security.** NIST category 1, stateless, no signing-state backup. Security rests on SHA-256, which the chain already depends on for proof of work, Merkle trees, the commitment and key derivation; a SHA-256 failure would affect the chain regardless of the suite. SLH-DSA is not listed in the CNSA 2.0 table of the NSA advisory PP-26-4956 (December 2026); that policy does not bind this project, and the point is recorded for transparency.
-- **Later path.** A smaller hash-based scheme (for example SHRINCS, once final, reviewed and with a state-safe design) would require its own separately reviewed witness version; no commitment is reinterpreted in place. SLH-DSA-SHA2-192s (16,224-byte signature) remains an optional higher-margin comparison.
+### Mobile and hardware-wallet evidence requirements
 
-**v2.1 decision record:** Reopen suite selection before activation, preserve a single active verifier and all v2.0 architectural invariants. ML and standardized SLH are delivery candidates; experimental schemes are not production-approved. This revision adds a comparison and evidence contract, not benchmark results, consensus code or a claim that AI has broken ML-DSA.
+Both suites must pass native Android/ARM64 full-node verification, local signing and complete recovery tests on representative low-end devices. Record worst valid and invalid block validation, peak RAM/stack, thermal throttling, energy, latency percentiles and recovery time including both key generations. Hardware wallets must reproduce the same root and locator derivation without extra backups. Public benchmark sources for evaluation include [pqm4](https://github.com/mupq/pqm4/blob/master/benchmarks.md), [liboqs](https://github.com/open-quantum-safe/liboqs), [FIPS 204](https://csrc.nist.gov/pubs/fips/204/final) and [FIPS 205](https://csrc.nist.gov/pubs/fips/205/final). Pin versions, hardware, clock, compiler and parameter set; distinguish precursor SPHINCS+ from standardized SLH-DSA. No new external timing values are asserted without source verification. Existing published measurements are retained as historical evidence, not mobile or hardware-wallet results.
 
-## Revision 2.2 decision record
+# Part E: Worked example
 
-- Owner direction of 4 December 2026: SLH-DSA-SHA2-128s is favored, because the project works toward hash-based systems in the long term; other suites stay open alternatives and G1 decides. The direction does not approve mainnet activation: G0 to G3 apply, and failing the pre-registered budgets leads to an explicit owner choice, never a silent switch.
-- All earlier invariants are retained: one active verifier, no dual lock, no automatic fallback, full 256-bit commitment, tagged locator, parallel operation with `be1q` and `be1p`, pruning and attestation unchanged.
-- No code, benchmark, simulation or audit was performed for this revision; figures in §19.8 are arithmetic or external published medians.
+## 20. Lifecycle walkthrough and executable reference model
 
-## Revision 2.3 decision record
+This section follows one PQ output through its life and shows the same steps as running code. The model lives in [`eip-0002-reference-model/`](eip-0002-reference-model/) (`doapq_ref.py`, `scenario.py`, `requirements.txt`). It uses pure-Python ML-DSA-44 and SLH-DSA-SHA2-128s libraries that are not audited and not constant-time. It is a specification aid and a source of cross-check vectors, not consensus code. All labels are the proposed labels of Section 12 and remain subject to G1.
 
-- Owner direction of December 2026: the Core wallet of the reference implementation is prepared as a PQ wallet in a separate track (Section 14.3), because there are no third-party wallet vendors yet and not every user will install the mobile wallet. Statements that excluded Core wallet changes now describe the consensus prototype only.
-- Rollout simplified to one switch: the activation height. Changes that are safe without the rule are deployed early and are active from the first day; one node release carries the PQ code, the relay policy and the frozen height; wallets enable PQ after H_act + k (Section 15). The parallel operation of `be1q`, `be1p` and `be1z` guarantees continuity of existing funds and operation, but not the safety of a payment to a T2 address before activation, so the refusal to pay stays part of early deployment.
-- The release that carries the PQ code and H_act is a minor version change (for example 4.1.0). Early-deployment changes go out as patch releases. The branch layout is proposed in the impact report, Section 13.
-- All earlier invariants are retained: one active verifier, no dual lock, no automatic fallback, full 256-bit commitment, tagged locator, pruning and attestation unchanged, no rollback after funds exist. G0 to G3 still apply before the release that carries H_act is published.
-- No code, benchmark, simulation or audit was performed for this revision. The per-component analysis is in [`eip-0002-impact-report.md`](eip-0002-impact-report.md).
+```bash
+python3 -m venv v && v/bin/pip install -r requirements.txt && v/bin/python scenario.py
+```
+
+### 20.1 Steps
+
+| Step | Event | Rule shown |
+|---|---|---|
+| 1 | Wallet derives PRK from the seed, builds locator L for index 7, derives both leaf keys, publishes `program = L \|\| D` (40 bytes) | Section 12 |
+| 2 | Funds arrive before the activation height | Output stores only the commitment |
+| 3 | Spend at height 1,100,000 with the primary | Witness `[pk_M, sig_M, B]`, 3,772 bytes serialized |
+| 4 | Same spend with a wrong sibling or another digest or another genesis hash | Rejected |
+| 5 | A standby spend at height 1,100,000 | Rejected, the standby is not authorized yet |
+| 6 | Height 1,200,000 (switch height) is reached | Witness `[pk_S, sig_S, A]`, 7,926 bytes serialized, the primary is rejected |
+| 7 | Reorg around the switch height | Validity follows the height of the including block |
+| 8 | Wallet restored from the seed on a clean node | Tag filter first, full commitment check on candidates only |
+| 9 | Standby later judged weakened | New outputs use a new suite pair (separate EIP), old outputs are rotated while the primary is secure |
+
+### 20.2 Commitment and keys
+
+```python
+def keys(self, L):
+    seed_m = hkdf_expand(self.prk, b"ElektronNet/DOA-PQ/v2/primary" + self.g + L, 32)
+    seed_s = hkdf_expand(self.prk, b"ElektronNet/DOA-PQ/v2/standby" + self.g + L, 48)
+    pk_m, sk_m = ML_DSA_44.key_derive(seed_m)
+    sk_seed, sk_prf, pk_seed = seed_s[:16], seed_s[16:32], seed_s[32:]
+    root = XMSS(par).node(sk_seed, 0, par.h_m, pk_seed, Address(par.d - 1, 0))   # FIPS 205 key generation
+    ...
+
+A = TH("ElektronNet/DOA-PQ/v2/leaf/ML-DSA-44", g + L + pk_m)
+B = TH("ElektronNet/DOA-PQ/v2/leaf/SLH-DSA-SHA2-128s", g + L + pk_s)
+D = TH("ElektronNet/DOA-PQ/v2/branch", A + B)
+program = L + D
+```
+
+### 20.3 Validation
+
+```python
+def verify_input(program, witness, height, digest, g):
+    if height < ACTIVATION_HEIGHT or len(program) != 40 or len(witness) != 3:
+        return False
+    suite = authorized_suite(height)               # height schedule, never wallet choice
+    pk, sig, sibling = witness
+    if (len(pk), len(sig), len(sibling)) != (*SIZES[suite], 32):
+        return False
+    L, D = program[:8], program[8:]
+    mine = leaf_hash(suite, g, L, pk)
+    A, B = (mine, sibling) if suite == PRIMARY else (sibling, mine)   # fixed order
+    if TH("ElektronNet/DOA-PQ/v2/branch", A + B) != D:
+        return False
+    m = sighash(suite, g, digest)                  # suite-separated, binds the genesis hash
+    return verify_signature(suite, pk, m, sig)
+```
+
+### 20.4 Recovery
+
+```python
+def recover(wallet, programs, max_index):
+    for i in range(max_index):
+        L = wallet.locator(i)
+        for p in programs:
+            if p[:8] == L:                         # 16-bit tag false-positive rate about 2^-16
+                if p == wallet.program(i):         # both key generations only for candidates
+                    found.append((i, p))
+```
+
+### 20.5 Results of the reference run
+
+All checks passed with ML-DSA-44 from `dilithium-py` 1.5.1 and SLH-DSA-SHA2-128s from `slh-dsa` 0.2.5:
+
+| Check | Result |
+|---|---|
+| Program length | 40 bytes |
+| Primary witness, serialized | 3,772 bytes |
+| Standby witness, serialized | 7,926 bytes |
+| Weight, 1 input and 2 PQ outputs (153 stripped bytes, 2 marker/flag bytes) | 4,386 WU primary, 8,540 WU standby |
+| Transactions per 4,000,000 WU before overhead | 911 primary, 468 standby |
+| Wrong sibling, wrong digest, other genesis hash | Rejected |
+| Standby before the switch, primary at the switch | Rejected |
+| Recovery with 2,000 foreign programs and 3 own | 3 found, 3 full commitment checks |
+
+The sizes and weights equal the arithmetic of Section 6.1. Timings (about 0.5 s per index for both key generations and about 2.4 s for one standby signature) come from pure Python and say nothing about native code. They only show that the standby signing path is the expensive one, which the mobile evidence requirements already demand to be measured on a reference phone.
+
+### 20.6 Use as test vectors
+
+A native implementation SHOULD reproduce the program, the leaf hashes A and B, and the witness item sizes for fixed seeds from this model, and SHOULD fail every negative case of Section 20.1. Because the libraries here are not audited, the official ACVP vectors remain the normative check for the two signature suites.
