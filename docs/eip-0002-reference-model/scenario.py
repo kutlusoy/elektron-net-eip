@@ -44,4 +44,16 @@ res.append(ok([i for i, _ in found] == [2, 7, 31], f"recovery found indexes {[i 
 for name, wt in (("primary", wit), ("standby", wit_s)):
     wu = 4 * 153 + 2 + len(serialize_witness(wt))
     print(f"{name}: weight {wu} WU, {4_000_000 // wu} tx per 4M WU")
+# 7 root derivation: vectors, independence from classical derivation
+v1 = pq_seed_from_master(bytes.fromhex("000102030405060708090a0b0c0d0e0f")).hex()
+res.append(ok(v1 == "563e43b5893553fdfc27b9197356ccf7b8d4ce393f2cf8bc85250dab0a6ca494", "PQ seed vector 1"))
+v2 = pq_seed_from_master(bytes.fromhex("fffcf9f6f3f0edeae7e4e1dedbd8d5d2cfccc9c6c3c0bdbab7b4b1aeaba8a5a29f9c999693908d8a8784817e7b7875726f6c696663605d5a5754514e4b484542")).hex()
+res.append(ok(v2 == "dd82e34a894d6ba30ee53cf5b9f00dfa57587d3f001ac7638e417542afb17016", "PQ seed vector 2"))
+k, c = bip32_master(bytes.fromhex("000102030405060708090a0b0c0d0e0f"))
+for path in ([84, 1370, 0, 0], [84, 1, 0, 0], [84, 0, 0, 0]):
+    kk, cc = k, c
+    for idx in path:
+        kk, cc = bip32_hardened(kk, cc, idx)
+    res.append(ok(pq_seed_from_classical_key(kk.to_bytes(32, "big")).hex() != v1, f"a classical key below m/{'/'.join(map(str, path))}' does not give the PQ seed"))
+res.append(ok(pq_seed_from_master(bytes.fromhex("000102030405060708090a0b0c0d0e0f")) == bytes.fromhex(v1), "one master key gives one PQ seed"))
 print("ALL PASS" if all(res) else "FAILURES")

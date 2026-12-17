@@ -890,9 +890,10 @@ All checks passed with ML-DSA-44 from `dilithium-py` 1.5.1 and SLH-DSA-SHA2-128s
 | Wrong sibling, wrong digest, other genesis hash | Rejected |
 | Standby before the switch, primary at the switch | Rejected |
 | Recovery with 2,000 foreign programs and 3 own | 3 found, 3 full commitment checks |
+| PQ seed from a BIP32 master key (`m/2'/0'`, Section 2) | two fixed vectors match; a classical key below `m/84'/1370'/0'/0`, `m/84'/1'/0'/0` or `m/84'/0'/0'/0` gives a different seed |
 
 The sizes and weights equal the arithmetic of Section 6.1. Timings (about 0.5 s per index for both key generations and about 2.4 s for one standby signature) come from pure Python and say nothing about native code. They only show that the standby signing path is the expensive one, which the mobile evidence requirements already demand to be measured on a reference phone.
 
 ### 20.6 Use as test vectors
 
-A native implementation SHOULD reproduce the program, the leaf hashes A and B, and the witness item sizes for fixed seeds from this model, and SHOULD fail every negative case of Section 20.1. Because the libraries here are not audited, the official ACVP vectors remain the normative check for the two signature suites.
+A native implementation SHOULD reproduce the PQ seed of a BIP32 seed, the program, the leaf hashes A and B, and the witness item sizes for fixed seeds from this model, and SHOULD fail every negative case of Section 20.1. The Core wallet of the reference implementation derives the same programs as this model for the PQ seed of the first vector (`wallet_pq_vectors.py`). Because the libraries here are not audited, the official ACVP vectors remain the normative check for the two signature suites.

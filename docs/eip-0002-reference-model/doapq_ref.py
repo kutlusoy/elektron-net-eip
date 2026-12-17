@@ -1,4 +1,4 @@
-"""Executable model of the EIP-2 two-leaf commitment (illustrative, not consensus code)."""
+"""Executable model of the EIP-2 two-leaf commitment and of the PQ root derivation (illustrative, not consensus code)."""
 import hashlib, hmac
 from dilithium_py.ml_dsa import ML_DSA_44
 from slhdsa import KeyPair, PublicKey, SecretKey, sha2_128s
@@ -31,6 +31,32 @@ def compact(n):
 
 def serialize_witness(items):
     return compact(len(items)) + b"".join(compact(len(x)) + x for x in items)
+
+
+# PQ root derivation (Master Root Isolation): the seed comes only from the BIP32 master key,
+# through the hardened child m/2'/0' and a domain-separated HMAC-SHA256.
+ORDER = 0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFEBAAEDCE6AF48A03BBFD25E8CD0364141
+HARDENED = 0x80000000
+ROOT_TAG = b"ElektronNet/DOA-PQ/v2/master-key"
+
+def bip32_master(bip32_seed: bytes):
+    d = hmac.new(b"Bitcoin seed", bip32_seed, hashlib.sha512).digest()
+    return int.from_bytes(d[:32], "big"), d[32:]
+
+def bip32_hardened(key: int, chain: bytes, index: int):
+    d = hmac.new(chain, b"\x00" + key.to_bytes(32, "big") + (index | HARDENED).to_bytes(4, "big"), hashlib.sha512).digest()
+    return (int.from_bytes(d[:32], "big") + key) % ORDER, d[32:]
+
+def pq_seed_from_master(bip32_seed: bytes) -> bytes:
+    """32-byte PQ seed of a BIP32 seed (the BIP39 seed, with its optional passphrase already applied)."""
+    key, chain = bip32_master(bip32_seed)
+    key, chain = bip32_hardened(key, chain, 2)
+    key, _ = bip32_hardened(key, chain, 0)
+    return hmac.new(ROOT_TAG, key.to_bytes(32, "big"), hashlib.sha256).digest()
+
+def pq_seed_from_classical_key(private_key: bytes) -> bytes:
+    """What the derivation must NOT be: a seed from a classical spending key. Used only to show the two differ."""
+    return hmac.new(ROOT_TAG, private_key, hashlib.sha256).digest()
 
 
 class Wallet:
