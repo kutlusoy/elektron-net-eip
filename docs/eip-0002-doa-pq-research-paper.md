@@ -63,11 +63,11 @@ SEC means the deterministic secret key derivation layer. It is not a new cryptog
 **Root profile X (the sole v1 root).** PQ ownership is recoverable from the wallet's existing seed or from its master private key `priv` (the BIP32 master `xprv`). Both are existing artifacts; no new backup format is introduced. The PQ root R is derived from the BIP32 master key by a hardened, BIP85-style step, and the intermediate key is never used for signing:
 
 ```text
-k = private key of the hardened child at m / PQ_PURPOSE' / coin_type' / 0'      # coin_type' = 1370' on mainnet, 1' on test networks
-R = first 32 bytes of HMAC-SHA512(key = "ElektronNet/DOA-PQ/root", data = k)
+k = private key of the hardened child at m / 2' / 0'      # 2' is the EIP number, 0' the derivation version
+R = HMAC-SHA256(key = "ElektronNet/DOA-PQ/v2/master-key", data = k)      # 32 bytes
 ```
 
-`PQ_PURPOSE'` is a constant fixed at G1; it is not a registered number. The step is hardened and one-way, so a stolen PQ key does not reveal the master key, and the classical keys (coin types 0' and 1370') are unaffected. The seed and the master `xprv` of one wallet give the same R. No new password or passphrase is required. If an existing wallet already uses a BIP39 passphrase, its original master key incorporates it and recovery requires the original credentials. A master xprv means the extended private key including chain code, not a bare scalar or arbitrary account xprv. Any wallet with a BIP32 master key obtains R the same way: the Core descriptor wallet (`listdescriptors true` returns the master key, `wallet/scriptpubkeyman.cpp:1530-1534`, as `contrib/wallettools/migrate-cointype.py` already uses; the wallet keeps no separate seed, `wallet/wallet.cpp:3889-3897`), the Electrum-based wallet and BIP39 wallets; AI-1 confirms each wallet's access to its master key. Classical and PQ keys deriving from one master is intended; a stolen master compromises both. R has at most the entropy of the seed, so PQ roots SHOULD come from 256-bit seeds and a shorter seed gives a warning. No second backup is required. An individual ML-DSA key seed (SEC) restores only that key, not the wallet.
+The path does not contain a coin type, an account, a chain or an index: one master key gives one R, whatever the classical descriptors look like. The step is hardened and one-way, so a stolen PQ key does not reveal the master key, and no classical key or classical public key leads to R. The seed and the master `xprv` of one wallet give the same R. No new password or passphrase is required. If an existing wallet already uses a BIP39 passphrase, its original master key incorporates it and recovery requires the original credentials. A master xprv means the extended private key including chain code, not a bare scalar or arbitrary account xprv. Any wallet with a BIP32 master key obtains R the same way: the Core descriptor wallet (`listdescriptors true` returns the master key, `wallet/scriptpubkeyman.cpp:1530-1534`, as `contrib/wallettools/migrate-cointype.py` already uses; the wallet keeps no separate seed, `wallet/wallet.cpp:3889-3897`), the Electrum-based wallet and BIP39 wallets; AI-1 confirms each wallet's access to its master key. Classical and PQ keys deriving from one master is intended; a stolen master compromises both. R has at most the entropy of the seed, so PQ roots SHOULD come from 256-bit seeds and a shorter seed gives a warning. No second backup is required. An individual ML-DSA key seed (SEC) restores only that key, not the wallet.
 
 Use HKDF-SHA256 with the network genesis hash as salt, canonical fixed-length encodings and disjoint labels for each purpose. A future suite must use a distinct domain. Legacy exposed private keys must not be the source of PQ roots. Longer entropy does not increase the strength of a fixed-size commitment or a fixed-suite key.
 
@@ -624,6 +624,8 @@ Elektron Net has no third-party wallet vendors yet, and not every user will inst
 | CW-3 | Spend: coin selection and fee estimation with the PQ input weight (about 7.9 KB witness), signing with the reviewed digest over all prevouts, mixed legacy and PQ inputs, change to fresh addresses, fee and amount confirmation | CW-2, consensus patch P2 |
 | CW-4 | Surface: RPC results (`getaddressinfo`, `listunspent`, `getbalances`), exposure-state storage and display, Qt GUI address type and cost warning, backup, restore and wallet migration, documentation, functional tests | CW-3 |
 
+**Implementation note (December 2026).** Open point 1 is resolved by the Master Root Isolation rule of EIP-2: the PQ seed is derived only from the BIP32 master key (Section 2, root profile X). A wallet without a master key (account-level extended key, single private key) reports that automatic derivation is unavailable and accepts an explicit PQ seed; it never falls back to a classical key. Recovery runs over the current UTXO set and works on pruned nodes. The procedure is described in `guideline-pq-wallet-recovery.md` of `elektron-net`.
+
 **Gating.** CW-0 is done before any PQ address exists. CW-1 to CW-4 start after the test vectors exist and the suite is chosen at G1. Receiving to a PQ address is enabled in the wallet only after activation is confirmed on the connected chain (EIP-2, W1 rule 2). The wallet shows the threat level of Section 5.2.
 
 **Open points.**
@@ -888,9 +890,10 @@ All checks passed with ML-DSA-44 from `dilithium-py` 1.5.1 and SLH-DSA-SHA2-128s
 | Wrong sibling, wrong digest, other genesis hash | Rejected |
 | Standby before the switch, primary at the switch | Rejected |
 | Recovery with 2,000 foreign programs and 3 own | 3 found, 3 full commitment checks |
+| PQ seed from a BIP32 master key (`m/2'/0'`, Section 2) | two fixed vectors match; a classical key below `m/84'/1370'/0'/0`, `m/84'/1'/0'/0` or `m/84'/0'/0'/0` gives a different seed |
 
 The sizes and weights equal the arithmetic of Section 6.1. Timings (about 0.5 s per index for both key generations and about 2.4 s for one standby signature) come from pure Python and say nothing about native code. They only show that the standby signing path is the expensive one, which the mobile evidence requirements already demand to be measured on a reference phone.
 
 ### 20.6 Use as test vectors
 
-A native implementation SHOULD reproduce the program, the leaf hashes A and B, and the witness item sizes for fixed seeds from this model, and SHOULD fail every negative case of Section 20.1. Because the libraries here are not audited, the official ACVP vectors remain the normative check for the two signature suites.
+A native implementation SHOULD reproduce the PQ seed of a BIP32 seed, the program, the leaf hashes A and B, and the witness item sizes for fixed seeds from this model, and SHOULD fail every negative case of Section 20.1. The Core wallet of the reference implementation derives the same programs as this model for the PQ seed of the first vector (`wallet_pq_vectors.py`). Because the libraries here are not audited, the official ACVP vectors remain the normative check for the two signature suites.
