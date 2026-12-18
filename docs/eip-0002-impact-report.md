@@ -124,7 +124,7 @@ Follows paper Section 14.3 (stages CW-0 to CW-4). Code facts at `b41fabc`, to be
 | CW-3 spend | input weight in `CalculateMaximumSignedInputSize` and `MaxInputWeight` (`src/wallet/spend.cpp:70-106`), coin selection (`src/wallet/coinselection.cpp`), signing path, fee estimation |
 | CW-4 surface | RPC results, `src/wallet/migrate.cpp` (wallet migration), `src/wallet/interfaces.cpp`, Qt GUI, `doc-elektron/BITCOIN_CORE_DIFF.md` |
 
-Findings that need a decision before CW-1: whether wallets created with account-level extended keys can provide the root (paper Section 14.3, open point 1), and how PSBT handles PQ inputs without breaking the mobile wallet's PSBT flows.
+Finding on the root (paper Section 14.3, open point 1), resolved: the PQ seed comes only from the BIP32 master key (hardened `m/2'/0'`, Master Root Isolation of EIP-2). A wallet with only an account-level extended key or a single private key has no root, reports that PQ derivation is unavailable and accepts an explicit seed; several different master keys in one wallet are refused as ambiguous. Still open: how PSBT handles PQ inputs without breaking the mobile wallet's PSBT flows.
 
 ### 5.2 `elektron-net-mobile`
 
@@ -210,7 +210,9 @@ WP-A is the only package that does not depend on any research result and prevent
 |---|---|
 | WP-A, Core wallet (CW-0) | Implemented on branch `DOAPQ` of `elektron-net` in `CreateTransactionInternal` (`src/wallet/spend.cpp`), so every send path, the GUI and the fee bumper are covered. Chain parameters `PQActivationHeight` (-1 = never) and `PQActivationConfirmations` (6, placeholder), regtest option `-testpqactivationheight`. Unit tests and a regtest run pass. |
 | `ispq` detection (Section 5.1) | `validateaddress`, `getaddressinfo`, `decodescript` return `ispq: true` for version 2 programs of exactly 40 bytes. |
-| WP-A, mobile, pools, Electrum fork | Open. |
+| PQ wallet (CW-1 to CW-4), Core and Qt | Implemented on `DOAPQ`: opt-in PQ addresses, ownership detection, `importpqseed`, `dumppqseed`, `listpqunspent`, `sendpq`, coin control. The seed follows from the master key only (typed access in `DescriptorScriptPubKeyMan::GetMasterExtKey`, found across all descriptors, secure memory), see `doc-elektron/guideline-pq-wallet-recovery.md` in `elektron-net`. Vectors and a cross-check with the reference model: `test/functional/wallet_pq_vectors.py`. |
+| WP-A, mobile wallet | Implemented on branch `DOAPQ` of `elektron-net-mobile`: PQ receive and send switches, balance, restore from the recovery words (also on pruned nodes), sweep of a private key to a normal or PQ address. Not tested on a device. |
+| WP-A, pools, Electrum fork | Open. |
 | WP-J | Partly done. Framework names, protocol version, template-based blocks, node-made forks and several rehearsal tests are repaired, see Section 12.6. Hand-built blocks and Bitcoin values in many tests are open. |
 | `verifychain` level 4 | Fixed in the same branch, see Section 12.6. |
 
