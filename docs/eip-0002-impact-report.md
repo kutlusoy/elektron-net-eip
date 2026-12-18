@@ -6,7 +6,7 @@
 - **Reference implementation:** [`elektron-net`](https://github.com/kutlusoy/elektron-net) (ground truth for the code facts cited here; this report does not change it)
 - **See also:** [`eip-0002.md`](../eip-0002.md), [`eip-0002-doa-pq-research-paper.md`](eip-0002-doa-pq-research-paper.md), [`eip-0002-shrincs-plus-research-note.md`](eip-0002-shrincs-plus-research-note.md)
 - **Discussion:** [Elektron Net Google Group](https://groups.google.com/g/elektronnet)
-- **Status:** Informational analysis by source reading. The findings of Sections 4 and 5 were produced without executing code. Since then the Core wallet guard (CW-0) and the `ispq` RPC field were implemented and tested on the `DOAPQ` branch of `elektron-net` (see Section 7.1). Nothing else was changed in any repository.
+- **Status:** Informational analysis by source reading. The findings of Sections 4 and 5 were produced without executing code. Since then the consensus rules, the Core and Qt wallet (W2) and the mobile integration were implemented and tested on the `DOAPQ` branches of `elektron-net` and `elektron-net-mobile`, see Section 7.1. Pools, explorer and Electrum fork are unchanged.
 
 ---
 
@@ -212,6 +212,8 @@ WP-A is the only package that does not depend on any research result and prevent
 | `ispq` detection (Section 5.1) | `validateaddress`, `getaddressinfo`, `decodescript` return `ispq: true` for version 2 programs of exactly 40 bytes. |
 | PQ wallet (CW-1 to CW-4), Core and Qt | Implemented on `DOAPQ`: opt-in PQ addresses, ownership detection, `importpqseed`, `dumppqseed`, `listpqunspent`, `sendpq`, coin control. The seed follows from the master key only (typed access in `DescriptorScriptPubKeyMan::GetMasterExtKey`, found across all descriptors, secure memory), see `doc-elektron/guideline-pq-wallet-recovery.md` in `elektron-net`. Vectors and a cross-check with the reference model: `test/functional/wallet_pq_vectors.py`. |
 | WP-A, mobile wallet | Implemented on branch `DOAPQ` of `elektron-net-mobile`: PQ receive and send switches, balance, restore from the recovery words (also on pruned nodes), sweep of a private key to a normal or PQ address. Not tested on a device. |
+| Wallet recovery (Core, Qt, mobile) | A UTXO scan recognises PQ outputs at any index from the locator, independent of the lookahead, and claims an output only when the complete program matches. A seed import on a pruned or syncing node stores a pending recovery in the same database transaction as the seed. A failed write of a recovered output aborts the scan, keeps the pending flag and is undone so a retry stores it. Covered by `wallet_pq_recovery.py`, `wallet_pq_deferred.py` and `pq_wallet_tests`. Recovery time on a production-sized UTXO set is not measured. |
+| Explorer, activation parameters, audit | Open: explorer support, mainnet and testnet activation height, confirmation depth, the inventory of existing 40-byte version 2 outputs and an independent audit. |
 | WP-A, pools, Electrum fork | Open. |
 | WP-J | Partly done. Framework names, protocol version, template-based blocks, node-made forks and several rehearsal tests are repaired, see Section 12.6. Hand-built blocks and Bitcoin values in many tests are open. |
 | `verifychain` level 4 | Fixed in the same branch, see Section 12.6. |
